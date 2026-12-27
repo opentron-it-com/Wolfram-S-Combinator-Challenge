@@ -77,6 +77,9 @@ together with inductive 3-tick advancement
 (\texttt{clockStep\_pi3}) for any normal term $\mathrm{next}$, where \texttt{rawTagObs} is formally proved invariant under \texttt{AgreeTo 7} (\texttt{rawTagObs\_bounded}).
 
 \section{Verification Artifacts}
-All 25 theorems across \texttt{Core.lean}, \texttt{Impossibility.lean}, \texttt{NonTriviality.lean}, \texttt{ParallelInnermost.lean}, and \texttt{Simulation.lean} compile under \texttt{lake build} with \texttt{warningAsError = true} and are audited via \texttt{\#print axioms} in \texttt{Audit.lean}. The companion Wolfram Language script \texttt{verify.wl} independently reproduces the \texttt{PIStep} reductions.
+All 25 theorems across \texttt{Core.lean}, \texttt{Impossibility.lean}, \texttt{NonTriviality.lean}, \texttt{ParallelInnermost.lean}, and \texttt{Simulation.lean} compile under \texttt{lake build} with \texttt{warningAsError = true} and are audited via \verb|#print axioms| in \texttt{Audit.lean}. The companion Wolfram Language script \texttt{verify.wl} independently reproduces the \texttt{PIStep} reductions. All Lean~4 source files, CI build logs, and verification scripts are publicly available at:
+\begin{center}
+  \url{https://github.com/opentron-it-com/Wolfram-S-Combinator-Challenge}
+\end{center}
 
 \end{document}
