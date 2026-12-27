@@ -1,0 +1,17 @@
+name = "SCombinator"
+version = "0.1.0"
+defaultTargets = ["SCombinator"]
+
+[[lean_lib]]
+name = "SCombinator"
+roots = [
+  "SCombinator.Core",
+  "SCombinator.Test",
+  "SCombinator.Impossibility",
+  "SCombinator.ImpossibilityTest",
+  "SCombinator.NonTriviality",
+  "SCombinator.ParallelInnermost",
+  "SCombinator.Simulation",
+  "SCombinator.Audit"
+]
+leanOptions = { warningAsError = true }

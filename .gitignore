@@ -1,0 +1,7 @@
+.lake/
+*.class
+*.aux
+*.log
+*.out
+*.toc
+*.zip

@@ -1,0 +1,18 @@
+name: Lean 4 Build & Audit
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          build-args: ""
+      - name: Run Axiom Audit
+        run: lake env lean SCombinator/Audit.lean
