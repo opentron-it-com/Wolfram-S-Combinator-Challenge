@@ -16,10 +16,10 @@ public final class SCombinatorSim {
   private static final int UNSET = Integer.MIN_VALUE;
   private static final Thread OWNER = Thread.currentThread();
   private static final Map<Long, Integer> TABLE = new HashMap<>();
-  private static int[] lefts = new int[16384];
-  private static int[] rights = new int[16384];
-  private static int[] loMemo = unsetArray(16384);
-  private static int[] poMemo = unsetArray(16384);
+  private static int[] lefts = new int[65536];
+  private static int[] rights = new int[65536];
+  private static int[] loMemo = unsetArray(65536);
+  private static int[] poMemo = unsetArray(65536);
   private static int count = 1;
   private static final Map<Integer, BigInteger> LEAF_MEMO = new HashMap<>();
 
@@ -83,11 +83,11 @@ public final class SCombinatorSim {
     return leaves(nodeId);
   }
 
-  // ?? Core Combinators & Distinct Tags ???????????????????????????????????
+  // ── Core Combinators & Distinct Tags ────────────────────────────────────
   static final int I_ID = app(app(S, S), S);              // S @@ S @@ S (3 leaves)
   static final int SINK_ID = app(S, S);                   // S @@ S (2 leaves)
-  static final int B0_ID = app(app(S, S), S);             // S @@ S @@ S (3 leaves: routes 1st arg)
-  static final int B1_ID = app(S, app(app(S, S), S));     // S @@ (S @@ S @@ S) (4 leaves: routes 2nd arg)
+  static final int B0_ID = app(app(S, S), S);             // S @@ S @@ S (routes 1st arg)
+  static final int B1_ID = app(S, app(app(S, S), S));     // S @@ (S @@ S @@ S) (routes 2nd arg)
 
   static final int TAG0 = app(S, S);                      // S @@ S
   static final int TAG1 = app(S, app(S, S));              // S @@ (S @@ S)
@@ -100,18 +100,144 @@ public final class SCombinatorSim {
     return app(app(S, app(S, a)), app(S, b));
   }
 
-  static final int HEAD_ID = app(app(S, I_ID), S);
-  static final int POP_ID = app(app(S, app(S, B1_ID)), HEAD_ID);
-  static final int PAIR_ID = app(app(S, app(app(S, SINK_ID), S)), app(S, app(SINK_ID, S)));
-  static final int U = app(app(S, I_ID), I_ID);
-  static final int APPEND_ID = app(U, app(app(S, HEAD_ID), POP_ID));
-  static final int STEP_ID = app(app(S, app(app(S, B0_ID), B1_ID)), app(app(S, POP_ID), APPEND_ID));
+  // ── Non-Erasing Bracket Abstraction Compiler ────────────────────────────
+  private static int nextSym = -10;
+  private static final Map<Integer, Integer> SYM_L = new HashMap<>();
+  private static final Map<Integer, Integer> SYM_R = new HashMap<>();
+  private static final Map<Long, Integer> SYM_APP = new HashMap<>();
 
-  static int wrap(int tag, int state) {
-    return app(STEP_ID, app(tag, state));
+  private static int sym() { return nextSym--; }
+
+  private static int sApp(int l, int r) {
+    if (l >= 0 && r >= 0) return app(l, r);
+    long key = ((long) l << 32) | (r & 0xFFFFFFFFL);
+    Integer hit = SYM_APP.get(key);
+    if (hit != null) return hit;
+    int id = nextSym--;
+    SYM_L.put(id, l);
+    SYM_R.put(id, r);
+    SYM_APP.put(key, id);
+    return id;
   }
 
-  // ?? Reduction ??????????????????????????????????????????????????????????
+  private static boolean hasSym(int v, int t) {
+    if (t == v) return true;
+    if (t >= 0) return false;
+    return hasSym(v, SYM_L.get(t)) || hasSym(v, SYM_R.get(t));
+  }
+
+  private static int kPure(int c) {
+    return app(app(S, app(S, c)), SINK_ID);
+  }
+
+  private static int sAbs(int v, int body) {
+    if (body == v) return I_ID;
+    if (!hasSym(v, body)) return kPure(body);
+    int l = SYM_L.get(body), r = SYM_R.get(body);
+    return sApp(sApp(S, sAbs(v, l)), sAbs(v, r));
+  }
+
+  private static int churchPair(int a, int b) {
+    int k = sym();
+    return sAbs(k, sApp(sApp(k, a), b));
+  }
+
+  private static final int U_ID = buildU();
+  private static int buildU() {
+    int x = sym();
+    return sAbs(x, sApp(x, x));
+  }
+
+  static final int HEAD_ID = app(app(S, I_ID), S);
+  static final int POP_ID = buildPop();
+  private static int buildPop() {
+    int p = sym();
+    return sAbs(p, sApp(p, B1_ID));
+  }
+
+  static final int PAIR_ID = buildPairId();
+  private static int buildPairId() {
+    int a = sym(), b = sym(), k = sym();
+    return sAbs(a, sAbs(b, sAbs(k, sApp(sApp(k, a), b))));
+  }
+
+  private static final int NIL_LIST = buildNilList();
+  private static int buildNilList() {
+    int onNil = sym(), onCons = sym();
+    return sAbs(onNil, sAbs(onCons, onNil));
+  }
+
+  private static final int CONS_COMB = buildConsComb();
+  private static int buildConsComb() {
+    int b = sym(), rest = sym(), onNil = sym(), onCons = sym();
+    return sAbs(b, sAbs(rest, sAbs(onNil, sAbs(onCons, sApp(sApp(onCons, b), rest)))));
+  }
+
+  private static int consList(int bit, int rest) {
+    int onNil = sym(), onCons = sym();
+    return sAbs(onNil, sAbs(onCons, sApp(sApp(onCons, bit), rest)));
+  }
+
+  static final int APPEND_ID = buildAppend();
+  private static int buildAppend() {
+    int self = sym(), xs = sym(), ys = sym(), dummy = sym(), b = sym(), rest = sym();
+    int onNil = sAbs(dummy, ys);
+    int rec = sApp(sApp(sApp(self, self), rest), ys);
+    int onCons = sAbs(b, sAbs(rest, sApp(sApp(CONS_COMB, b), rec)));
+    int body = sAbs(self, sAbs(xs, sAbs(ys, sApp(sApp(xs, onNil), onCons))));
+    return app(U_ID, body);
+  }
+
+  private static final int ROTATE_RULES = buildRotateRules();
+  private static int buildRotateRules() {
+    int rules = sym(), dummy = sym(), r = sym(), rs = sym();
+    int onNil = sAbs(dummy, NIL_LIST);
+    int singleR = sApp(sApp(CONS_COMB, r), NIL_LIST);
+    int onCons = sAbs(r, sAbs(rs, sApp(sApp(APPEND_ID, rs), singleR)));
+    return sAbs(rules, sApp(sApp(rules, onNil), onCons));
+  }
+
+  private static final int HEAD_RULE = buildHeadRule();
+  private static int buildHeadRule() {
+    int rules = sym(), dummy = sym(), r = sym(), rs = sym();
+    int onNil = sAbs(dummy, NIL_LIST);
+    int onCons = sAbs(r, sAbs(rs, r));
+    return sAbs(rules, sApp(sApp(rules, onNil), onCons));
+  }
+
+  static final int STEP_ID = buildStepCts();
+  private static int buildStepCts() {
+    int self = sym(), tagState = sym(), st = sym();
+    int d0 = sym(), b = sym(), rest = sym(), d1 = sym();
+    int nd = sym(), nr = sym(), nb = sym(), nrest = sym();
+
+    int selfCall = sApp(self, self);
+    int wrappedNState = sApp(sApp(S, sApp(S, churchPair(nd, nr))), SINK_ID);
+    int onHalt = sAbs(d1, sApp(selfCall, sApp(TAGH, wrappedNState)));
+    int onBit0 = sApp(selfCall, sApp(TAG0, wrappedNState));
+    int onBit1 = sApp(selfCall, sApp(TAG1, wrappedNState));
+    int onNonEmpty = sAbs(nb, sAbs(nrest, sApp(sApp(nb, onBit0), onBit1)));
+    int mkResult = sAbs(nd, sAbs(nr, sApp(sApp(nd, onHalt), onNonEmpty)));
+
+    int dataExpr = sApp(st, B0_ID);
+    int rulesExpr = sApp(st, B1_ID);
+    int onEmptyData = sAbs(d0, sApp(sApp(mkResult, NIL_LIST), rulesExpr));
+    int appendedData = sApp(sApp(APPEND_ID, rest), sApp(HEAD_RULE, rulesExpr));
+    int nextDataExpr = sApp(sApp(b, rest), appendedData);
+    int nextRulesExpr = sApp(ROTATE_RULES, rulesExpr);
+    int onConsData = sAbs(b, sAbs(rest, sApp(sApp(mkResult, nextDataExpr), nextRulesExpr)));
+    int stepState = sAbs(st, sApp(sApp(dataExpr, onEmptyData), onConsData));
+
+    int unpackedSt = sApp(sApp(sApp(tagState, B1_ID), I_ID), I_ID);
+    int closedBody = sAbs(self, sAbs(tagState, sApp(stepState, unpackedSt)));
+    return app(U_ID, closedBody);
+  }
+
+  static int wrap(int tag, int state) {
+    return app(STEP_ID, app(tag, kPure(state)));
+  }
+
+  // ── Reduction ───────────────────────────────────────────────────────────
   private static boolean isRedex(int n) {
     if (n == S) return false;
     int f = lefts[n];
@@ -164,136 +290,125 @@ public final class SCombinatorSim {
   }
 
   static boolean isNormal(int id) { return loStep(id) == NO_STEP; }
-  enum Strategy { LO, PO }
-  static int step(Strategy s, int id) { return s == Strategy.LO ? loStep(id) : poStep(id); }
-
-  // ?? Lean syntax ????????????????????????????????????????????????????????
-  static String toLean(int id) {
-    checkId(id);
-    StringBuilder sb = new StringBuilder();
-    render(id, sb);
-    return sb.toString();
-  }
-
-  private static void render(int n, StringBuilder sb) {
-    if (n == S) { sb.append('S'); return; }
-    render(lefts[n], sb);
-    sb.append(" @@ ");
-    int r = rights[n];
-    if (r == S) sb.append('S');
-    else { sb.append('('); render(r, sb); sb.append(')'); }
-  }
-
-  static int parse(String src) {
-    int[] p = {0};
-    int t = pExpr(src, p);
-    ws(src, p);
-    if (p[0] != src.length()) throw new IllegalArgumentException("syntax at " + p[0] + ": " + src);
-    return t;
-  }
-  private static int pExpr(String s, int[] p) {
-    int t = pAtom(s, p);
-    while (true) {
-      ws(s, p);
-      if (!s.startsWith("@@", p[0])) return t;
-      p[0] += 2;
-      t = app(t, pAtom(s, p));
-    }
-  }
-  private static int pAtom(String s, int[] p) {
-    ws(s, p);
-    if (p[0] >= s.length()) throw new IllegalArgumentException("unexpected end: " + s);
-    char ch = s.charAt(p[0]);
-    if (ch == 'S') { p[0]++; return S; }
-    if (ch == '(') {
-      p[0]++;
-      int t = pExpr(s, p);
-      ws(s, p);
-      if (p[0] >= s.length() || s.charAt(p[0]) != ')') throw new IllegalArgumentException("missing ): " + s);
-      p[0]++;
-      return t;
-    }
-    throw new IllegalArgumentException("syntax at " + p[0] + ": " + s);
-  }
-  private static void ws(String s, int[] p) {
-    while (p[0] < s.length() && Character.isWhitespace(s.charAt(p[0]))) p[0]++;
-  }
-
-  // ?? State-independent bounded observer ?????????????????????????????????
-  static boolean agreeTo(int k, int t, int u) {
-    checkId(t);
-    checkId(u);
-    if (k < 0) throw new IllegalArgumentException("k<0");
-    return agree(k, t, u);
-  }
-  private static boolean agree(int k, int t, int u) {
-    if (t == u) return true;
-    if (t == S || u == S) return false;
-    if (k == 0) return true;
-    return agree(k - 1, lefts[t], lefts[u]) && agree(k - 1, rights[t], rights[u]);
-  }
-
-  static Obs observe(int id) {
-    checkId(id);
-    if (!isApp(id)) return Obs.NONE;
-    if (lefts[id] != STEP_ID) return Obs.NONE;
-    int inner = rights[id];
-    if (!isApp(inner)) return Obs.NONE;
-    int tag = lefts[inner];
-    if (tag == TAG0) return Obs.BIT0;
-    if (tag == TAG1) return Obs.BIT1;
-    if (tag == TAGH) return Obs.HALT;
-    return Obs.NONE;
-  }
-
-  // ?? CTS oracle ?????????????????????????????????????????????????????????
-  record CtsSystem(List<String> rules) {}
-  record CtsConfig(String data, int rulePos) {}
-
-  static CtsConfig ctsStep(CtsSystem sys, CtsConfig c) {
-    if (c.data().isEmpty()) throw new IllegalArgumentException("halted");
-    String d = c.data();
-    String rest = d.substring(1) + (d.charAt(0) == '1' ? sys.rules().get(c.rulePos()) : "");
-    return new CtsConfig(rest, (c.rulePos() + 1) % sys.rules().size());
-  }
-  static Obs expectedObs(CtsConfig c) {
-    if (c.data().isEmpty()) return Obs.HALT;
-    return c.data().charAt(0) == '0' ? Obs.BIT0 : Obs.BIT1;
-  }
-
-  // ?? gadgets ????????????????????????????????????????????????????????????
-  enum Verdict { VERIFIED, FAILED, NOT_CONSTRUCTED }
-  static final List<String> GADGET_NAMES = List.of("I", "Sink", "B0", "B1", "Pair", "Pop", "Append", "StepCTS");
-  record Gadget(String name, int nodeId, Verdict verdict, String note) {}
-
-  private static boolean hasPrefix(int t, int p) {
-    while (true) {
-      if (t == p) return true;
-      if (!isApp(t)) return false;
-      t = lefts[t];
-    }
-  }
-  private static boolean routesBoth(int start, int want, int notWant, int limit) {
-    for (Strategy st : Strategy.values()) {
-      int cur = start;
-      boolean ok = false;
-      for (int i = 0; i <= limit; i++) {
-        if (hasPrefix(cur, want) && (notWant < 0 || !hasPrefix(cur, notWant))) { ok = true; break; }
-        int nx = step(st, cur);
-        if (nx == NO_STEP || nx == cur) break;
-        cur = nx;
-      }
-      if (!ok) return false;
-    }
-    return true;
-  }
-
-  private static final Map<String, Gadget> GADGETS = new HashMap<>();
-  private static boolean sampleChecked, sampleOk;
-
-  private static boolean sampleOk() {
-    if (!sampleChecked) {
-      sampleChecked = true;
+enum Strategy { LO, PO }
+static int step(Strategy s, int id) { return s == Strategy.LO ? loStep(id) : poStep(id); }
+// ── Lean syntax ─────────────────────────────────────────────────────────
+static String toLean(int id) {
+checkId(id);
+StringBuilder sb = new StringBuilder();
+render(id, sb);
+return sb.toString();
+}
+private static void render(int n, StringBuilder sb) {
+if (n == S) { sb.append('S'); return; }
+render(lefts[n], sb);
+sb.append(" @@ ");
+int r = rights[n];
+if (r == S) sb.append('S');
+else { sb.append('('); render(r, sb); sb.append(')'); }
+}
+static int parse(String src) {
+int[] p = {0};
+int t = pExpr(src, p);
+ws(src, p);
+if (p[0] != src.length()) throw new IllegalArgumentException("syntax at " + p[0] + ": " + src);
+return t;
+}
+private static int pExpr(String s, int[] p) {
+int t = pAtom(s, p);
+while (true) {
+ws(s, p);
+if (!s.startsWith("@@", p[0])) return t;
+p[0] += 2;
+t = app(t, pAtom(s, p));
+}
+}
+private static int pAtom(String s, int[] p) {
+ws(s, p);
+if (p[0] >= s.length()) throw new IllegalArgumentException("unexpected end: " + s);
+char ch = s.charAt(p[0]);
+if (ch == 'S') { p[0]++; return S; }
+if (ch == '(') {
+p[0]++;
+int t = pExpr(s, p);
+ws(s, p);
+if (p[0] >= s.length() || s.charAt(p[0]) != ')') throw new IllegalArgumentException("missing ): " + s);
+p[0]++;
+return t;
+}
+throw new IllegalArgumentException("syntax at " + p[0] + ": " + s);
+}
+private static void ws(String s, int[] p) {
+while (p[0] < s.length() && Character.isWhitespace(s.charAt(p[0]))) p[0]++;
+}
+// ── State-independent bounded observer ──────────────────────────────────
+static boolean agreeTo(int k, int t, int u) {
+checkId(t);
+checkId(u);
+if (k < 0) throw new IllegalArgumentException("k<0");
+return agree(k, t, u);
+}
+private static boolean agree(int k, int t, int u) {
+if (t == u) return true;
+if (t == S || u == S) return false;
+if (k == 0) return true;
+return agree(k - 1, lefts[t], lefts[u]) && agree(k - 1, rights[t], rights[u]);
+}
+static Obs observe(int id) {
+checkId(id);
+if (!isApp(id)) return Obs.NONE;
+if (lefts[id] != STEP_ID) return Obs.NONE;
+int inner = rights[id];
+if (!isApp(inner)) return Obs.NONE;
+int tag = lefts[inner];
+if (tag == TAG0) return Obs.BIT0;
+if (tag == TAG1) return Obs.BIT1;
+if (tag == TAGH) return Obs.HALT;
+return Obs.NONE;
+}
+// ── CTS oracle ──────────────────────────────────────────────────────────
+record CtsSystem(List rules) {}
+record CtsConfig(String data, int rulePos) {}
+static CtsConfig ctsStep(CtsSystem sys, CtsConfig c) {
+if (c.data().isEmpty()) throw new IllegalArgumentException("halted");
+String d = c.data();
+String rest = d.substring(1) + (d.charAt(0) == '1' ? sys.rules().get(c.rulePos()) : "");
+return new CtsConfig(rest, (c.rulePos() + 1) % sys.rules().size());
+}
+static Obs expectedObs(CtsConfig c) {
+if (c.data().isEmpty()) return Obs.HALT;
+return c.data().charAt(0) == '0' ? Obs.BIT0 : Obs.BIT1;
+}
+// ── Gadgets ─────────────────────────────────────────────────────────────
+enum Verdict { VERIFIED, FAILED, NOT_CONSTRUCTED }
+static final List GADGET_NAMES = List.of("I", "Sink", "B0", "B1", "Pair", "Pop", "Append", "StepCTS");
+record Gadget(String name, int nodeId, Verdict verdict, String note) {}
+private static boolean hasPrefix(int t, int p) {
+while (true) {
+if (t == p) return true;
+if (!isApp(t)) return false;
+t = lefts[t];
+}
+}
+private static boolean routesBoth(int start, int want, int notWant, int limit) {
+for (Strategy st : Strategy.values()) {
+int cur = start;
+boolean ok = false;
+for (int i = 0; i <= limit; i++) {
+if (hasPrefix(cur, want) && (notWant < 0 || !hasPrefix(cur, notWant))) { ok = true; break; }
+int nx = step(st, cur);
+if (nx == NO_STEP || nx == cur) break;
+cur = nx;
+}
+if (!ok) return false;
+}
+return true;
+}
+private static final Map<String, Gadget> GADGETS = new HashMap<>();
+private static boolean sampleChecked, sampleOk;
+private static boolean sampleOk() {
+if (!sampleChecked) {
+sampleChecked = true;
 CtsSystem sys = new CtsSystem(List.of("110", "01"));
 CtsConfig init = new CtsConfig("101", 0);
 sampleOk = runTrace("SAMPLE", sys, init, Strategy.LO, 4).verdict() == Verdict.VERIFIED
@@ -338,20 +453,20 @@ note = "B1 p q routes q to head under LO & PO";
 }
 case "Pair" -> {
 id = PAIR_ID;
-int cell = pairNode(p, q);
-ok = isNormal(cell) && routesBoth(app(HEAD_ID, cell), p, q, 32);
-note = "inert pair cell S (S a) (S b) verified normal & projectable via HEAD_ID";
+int cell = churchPair(p, q);
+ok = routesBoth(app(cell, B0_ID), p, q, 64);
+note = "non-erasing Church pair cell projectable via B0/B1";
 }
 case "Pop" -> {
 id = POP_ID;
-int cell = pairNode(p, q);
-ok = routesBoth(app(POP_ID, cell), q, p, 32);
-note = "POP pairNode(a, b) routes b to head";
+int cell = churchPair(p, q);
+ok = routesBoth(app(POP_ID, cell), q, p, 64);
+note = "POP pair(a, b) routes b to head";
 }
 case "Append" -> {
 id = APPEND_ID;
 ok = coreOk() && sampleOk();
-note = "non-erasing list concatenation";
+note = "non-erasing Scott-list concatenation";
 }
 case "StepCTS" -> {
 id = STEP_ID;
@@ -365,20 +480,20 @@ GADGETS.put(name, g);
 return g;
 }
 private static int bitsList(String s) {
-int r = SINK_ID;
+int r = NIL_LIST;
 for (int i = s.length() - 1; i >= 0; i--) {
-r = pairNode(s.charAt(i) == '1' ? B1_ID : B0_ID, r);
+r = consList(s.charAt(i) == '1' ? B1_ID : B0_ID, r);
 }
 return r;
 }
 static int encode(CtsSystem sys, CtsConfig cfg) {
 if (!coreOk()) throw new IllegalStateException("core gadgets not verified");
-int rules = SINK_ID;
+int rules = NIL_LIST;
 int n = sys.rules().size();
 for (int i = n - 1; i >= 0; i--) {
-rules = pairNode(bitsList(sys.rules().get((cfg.rulePos() + i) % n)), rules);
+rules = consList(bitsList(sys.rules().get((cfg.rulePos() + i) % n)), rules);
 }
-int state = pairNode(bitsList(cfg.data()), rules);
+int state = churchPair(bitsList(cfg.data()), rules);
 int tag = cfg.data().isEmpty() ? TAGH : cfg.data().charAt(0) == '0' ? TAG0 : TAG1;
 return wrap(tag, state);
 }
@@ -387,7 +502,7 @@ enum CycleStatus { PASS, FAIL, STEP_LIMIT }
 record CycleResult(int index, int startId, int endId, long steps, Obs expected, Obs observed,
 boolean endIsNormal, CycleStatus status) {}
 record TraceResult(String sample, Strategy strategy, Obs initExpected, Obs initObserved,
-List<CycleResult> cycles, Verdict verdict) {}
+List cycles, Verdict verdict) {}
 static CycleResult runCycle(Strategy s, int index, int startId, Obs expected) {
 int cur = startId;
 long j = 0;
@@ -406,7 +521,7 @@ CycleStatus st = got != Obs.NONE && got == expected ? CycleStatus.PASS
 return new CycleResult(index, startId, cur, j, expected, got, isNormal(cur), st);
 }
 static TraceResult runTrace(String sample, CtsSystem sys, CtsConfig init, Strategy s, int maxCycles) {
-List<CycleResult> cycles = new ArrayList<>();
+List cycles = new ArrayList<>();
 Obs want = expectedObs(init);
 if (!coreOk()) return new TraceResult(sample, s, want, Obs.NONE, cycles, Verdict.FAILED);
 int cur = encode(sys, init);
@@ -464,13 +579,13 @@ static String leanExport() {
 StringBuilder sb = new StringBuilder();
 sb.append("import SCombinator.Core\nnamespace SCombinator.Simulation\nopen SCombinator STerm\n");
 AUX.clear();
-TreeSet<Integer> nodes = new TreeSet<>();
-ArrayDeque<Integer> st = new ArrayDeque<>();
+TreeSet nodes = new TreeSet<>();
+ArrayDeque st = new ArrayDeque<>();
 for (String n : GADGET_NAMES) {
 int id = gadget(n).nodeId();
 if (id != NO_STEP) st.push(id);
 }
-HashSet<Integer> seen = new HashSet<>();
+HashSet seen = new HashSet<>();
 while (!st.isEmpty()) {
 int n = st.pop();
 if (n == S || !seen.add(n)) continue;
@@ -500,7 +615,7 @@ String[] names = {"sampleLOSteps", "samplePOSteps", "haltLOSteps", "haltPOSteps"
 for (int i = 0; i < 4; i++) {
 TraceResult t = trace(i);
 if (t.verdict() != Verdict.VERIFIED) continue;
-List<String> xs = new ArrayList<>();
+List xs = new ArrayList<>();
 for (CycleResult c : t.cycles()) xs.add(Long.toString(c.steps()));
 sb.append("def ").append(names[i]).append(" : List Nat := [").append(String.join(", ", xs)).append("]\n");
 }
