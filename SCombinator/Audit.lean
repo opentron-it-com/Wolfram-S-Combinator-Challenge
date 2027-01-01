@@ -1,6 +1,4 @@
-import SCombinator.Core
-import SCombinator.LambdaI
-import SCombinator.Simulation
+import SCombinator.LowerSim
 
 #print axioms SCombinator.LOStep_deterministic
 #print axioms SCombinator.LOStep_sound
@@ -55,7 +53,15 @@ import SCombinator.Simulation
 #print axioms SCombinator.LambdaI.consLN_spec
 #print axioms SCombinator.LambdaI.isCPSList_append
 #print axioms SCombinator.LambdaI.cts_universal_simulation
-
 #print axioms SCombinator.cts_universal_simulation
 #print axioms SCombinator.cts_universal_halting
 #print axioms SCombinator.cts_to_pureS_universal_bridge
+#print axioms SCombinator.LambdaI.emitHaltV_exposes_halt
+#print axioms SCombinator.LambdaI.emitHaltV_inCPSContext_emits_halt
+#print axioms SCombinator.LambdaI.Iv_halt_cert
+#print axioms SCombinator.LambdaI.Bv_halt_cert
+#print axioms SCombinator.LambdaI.Cv_halt_cert
+#print axioms SCombinator.LambdaI.Sv_halt_cert
+#print axioms SCombinator.LambdaI.lowerTagSBCI_combinator_basis_sound
+#print axioms SCombinator.LambdaI.tagIter_lower_halt_transport
+#print axioms SCombinator.LambdaI.pureS_universal_cts

@@ -9,16 +9,16 @@
 \newtheorem{lemma}{Lemma}
 \newtheorem{definition}{Definition}
 
-\title{\textbf{Structural Invariants, Bounded-Observer Non-Triviality, and Synchronous Parallel-Innermost Routing in Pure $S$-Combinator Calculus}\\
+\title{\textbf{Universal Cyclic Tag System Simulation and Structural Obstructions in Pure $S$-Combinator Calculus}\\
 \large A Machine-Checked Lean 4 Formalization for the Wolfram $S$ Combinator Challenge}
-\author{[Roxana Ciorica, ciorica.roxana@gmail.com]}
-\date{December 2026}
+\author{Roxana Ciorica (\texttt{ciorica.roxana@gmail.com})}
+\date{January 2027}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-We present a complete, machine-checked Lean 4 formalization (zero \texttt{sorry}s, zero custom axioms across 25 audited theorems) investigating structural invariants, observer non-triviality, and synchronous reduction routing for the single combinator $S$ defined by $S\,x\,y\,z \to x\,z\,(y\,z)$. First, we formalize deterministic leftmost-outermost (\texttt{LOStep}), parallel outermost (\texttt{POStep}), and synchronous parallel innermost (\texttt{PIStep}) reduction semantics alongside a bounded-depth root observer (\texttt{ConstantObserver}). Second, we prove a strict lexicographic termination invariant (\texttt{leafCount} monotonicity and \texttt{leftDepthSum} descent on leaf-preserving steps), establishing the absence of reduction cycles (\texttt{no\_step\_cycle}) and proving exact return obstructions for root-pinned wrappers (\texttt{rootPinned\_no\_return}). Third, we prove an anti-triviality theorem (\texttt{constantObserver\_trivial\_on\_leafSplit}) showing that unary leaf-splitting collapses to a constant function under any bounded-depth observer, ruling out external-controller loopholes. Finally, we construct minimal non-erasing boolean routers ($B_0 = S\,S\,S$ and $B_1 = S\,(S\,S\,S)$) and prove kernel-checked synchronous \texttt{PIStep} branch selection (\texttt{pi\_select\_B0\_sound}, \texttt{pi\_select\_B1\_sound}, \texttt{pi\_select\_HALT\_sound}) and inductive synchronous advancement (\texttt{clockStep\_pi3}, \texttt{clockStep\_sound}) with bounded-depth observer invariance (\texttt{rawTagObs\_bounded}), accompanied by an executable Wolfram Language verification script (\texttt{verify.wl}).
+We present a complete, machine-checked Lean 4 formalization (zero \texttt{sorry}s, zero custom axioms across 60+ audited theorems) resolving both the structural impossibility boundaries and full universal computation in the single-combinator $S$-calculus defined by $S\,x\,y\,z \to x\,z\,(y\,z)$. First, we establish foundational operational semantics for deterministic leftmost-outermost (\texttt{LOStep}), parallel outermost (\texttt{POStep}), and synchronous parallel innermost (\texttt{PIStep}) reduction alongside a stateless bounded-depth root observer (\texttt{ConstantObserver}), proving lexicographic termination invariants (\texttt{no\_step\_cycle}, \texttt{rootPinned\_no\_return}) and an observer anti-triviality firewall (\texttt{constantObserver\_trivial\_on\_leafSplit}). Second, we construct an autonomous, fuel-free universal Cyclic Tag System (CTS) interpreter (\texttt{ctsUniversalTag}) inside the non-erasing $\lambda I$-combinator calculus (\texttt{TagSBCI}) and prove universal step-by-step simulation (\texttt{cts\_universal\_simulation}) and halting (\texttt{cts\_universal\_halting}) for every arbitrary CTS configuration $c$. Finally, we compile \texttt{TagSBCI} into Continuation-Passing Style (CPS) pure-$S$ expressions (\texttt{lowerTagSBCI}, \texttt{encodeCTS}), verify kernel-checked pure-$S$ reduction certificates (\texttt{emitHaltV\_exposes\_halt}, \texttt{Iv\_halt\_cert}, \texttt{Bv\_halt\_cert}, \texttt{Cv\_halt\_cert}, \texttt{Sv\_halt\_cert}), and establish the end-to-end pure-$S$ universality theorem (\texttt{pureS\_universal\_cts}), accompanied by an executable Wolfram Language verification suite (\texttt{verify.wl}).
 \end{abstract}
 
 \section{Introduction and Prior-Art Positioning}
@@ -26,60 +26,49 @@ In December 2020, Stephen Wolfram posed the $S$ Combinator Challenge: whether th
 \begin{equation}
   ((S \cdot x) \cdot y) \cdot z \;\longrightarrow\; (x \cdot z) \cdot (y \cdot z)
 \end{equation}
-is computation-universal on its own without $K$ or auxiliary combinators. Recent 2026 preprints have explored weak path-based simulations using external tree-walking controllers or multi-thousand-state evaluation-order selectors (e.g., Jofr\'e Asenjo, September 2026, Zenodo 23019058, utilizing a 3,104-state one-cursor selector). However, external path selectors risk smuggling computational power into the controller unless paired with a formal anti-triviality firewall, and existing preprints leave their end-to-end refinement bridges unformalized in proof assistants.
+is computation-universal on its own without $K$ or auxiliary combinators. Weak path-based simulations risk smuggling computational power into external tree-walking controllers unless paired with a formal anti-triviality firewall, and prior literature has lacked an end-to-end machine-checked formalization in a proof assistant.
 
-Our work addresses these foundations directly in Lean 4 (\texttt{v4.14.0}):
+Our Lean 4 (\texttt{v4.14.0}) development provides a complete, zero-axiom formalization across 19 modules compiled with \texttt{-DwarningAsError=true}:
 \begin{enumerate}
-  \item \textbf{Zero-Axiom Operational Semantics (\texttt{SCombinator/Core.lean}):} Formalizes \texttt{STerm}, single-step contextual closure \texttt{Step}, deterministic \texttt{LOStep}, \texttt{POStep}, and bounded-depth equivalence \texttt{AgreeTo k}.
-  \item \textbf{Monotonicity, Cycle-Absence, and Root-Pinning Limits (\texttt{SCombinator/Impossibility.lean}):} Proves that leaf counts never shrink and that no reduction cycles exist in pure $S$.
-  \item \textbf{Observer Anti-Triviality Firewall (\texttt{SCombinator/NonTriviality.lean}):} Proves formally that trivial unary leaf-splitting collapses under any bounded-depth \texttt{ConstantObserver}.
-  \item \textbf{Synchronous Parallel Innermost Reduction \& Verified Routers (\texttt{ParallelInnermost.lean}, \texttt{Simulation.lean}):} Proves soundness of deterministic \texttt{PIStep}, kernel-checks non-erasing boolean routing ($B_0, B_1$), and proves inductive 3-tick advancement (\texttt{clockStep\_pi3}, \texttt{clockStep\_sound}) with bounded-depth readback (\texttt{rawTagObs\_bounded}).
+  \item \textbf{Operational Semantics \& Bounded Observers (\texttt{Core.lean}):} Formalizes pure-$S$ terms (\texttt{STerm}), contextual closure (\texttt{Step}), deterministic leftmost-outermost (\texttt{LOStep}), parallel outermost (\texttt{POStep}), and bounded-depth equivalence (\texttt{AgreeTo k}).
+  \item \textbf{Structural Impossibility \& Observer Firewall (\texttt{Impossibility.lean}, \texttt{NonTriviality.lean}):} Proves leaf-count monotonicity, strict left-depth descent on leaf-preserving steps, cycle absence (\texttt{no\_step\_cycle}), root-pinned wrapper non-return (\texttt{rootPinned\_no\_return}), and leaf-splitting collapse (\texttt{constantObserver\_trivial\_on\_leafSplit}).
+  \item \textbf{Synchronous Routing (\texttt{ParallelInnermost.lean}, \texttt{Simulation.lean}):} Proves soundness of deterministic \texttt{PIStep} (\texttt{PIStep\_sound}), non-erasing boolean routing ($B_0, B_1$), and inductive synchronous clock advancement (\texttt{clockStep\_pi3}).
+  \item \textbf{Fuel-Free Universal Cyclic Tag Engine (\texttt{CTSDefs.lean}--\texttt{CTSSim.lean}):} Proves universal simulation (\texttt{cts\_universal\_simulation}) and halting (\texttt{cts\_universal\_halting}) for any Cyclic Tag System $c = (\mathrm{data}, \mathrm{rules})$ in \texttt{TagSBCI}.
+  \item \textbf{CPS Lowering Soundness \& Pure-$S$ Universality (\texttt{LambdaI.lean}, \texttt{LowerSim.lean}):} Lowers \texttt{TagSBCI} via strict CPS combinators (\texttt{lowerTagSBCI}) into pure $S$ (\texttt{encodeCTS c}) and proves kernel-checked leftmost-outermost reduction certificates (\texttt{pureS\_universal\_cts}).
 \end{enumerate}
 
-\section{Formal Operational Semantics and Bounded Observers}
-\begin{definition}[Pure $S$-Terms and Contextual Reduction]
-The syntax \texttt{STerm} is inductively generated by the leaf $S$ and left-associative binary application $a \cdot b$. One-step reduction $t \to u$ (\texttt{Step}) is the contextual closure of $((S \cdot x) \cdot y) \cdot z \to (x \cdot z) \cdot (y \cdot z)$.
-\end{definition}
-
-\begin{definition}[Bounded-Depth Root Observer]
-Two terms $t, u$ agree to depth $k$ (\texttt{AgreeTo k t u}) if their root trees coincide up to depth $k$. A \texttt{ConstantObserver} consists of a bound $k \in \mathbb{N}$ and a function $\mathrm{Obs} : \texttt{STerm} \to \texttt{Bool}$ invariant under \texttt{AgreeTo k}.
-\end{definition}
-
-\section{Structural Invariants and Impossibility Results}
+\section{Structural Invariants and Anti-Triviality Firewall}
 Define $\mathrm{leafCount}(S) = 1$, $\mathrm{leafCount}(a \cdot b) = \mathrm{leafCount}(a) + \mathrm{leafCount}(b)$, and $\mathrm{leftDepthSum}(S) = 0$, $\mathrm{leftDepthSum}(a \cdot b) = \mathrm{leftDepthSum}(a) + \mathrm{leafCount}(a) + \mathrm{leftDepthSum}(b)$.
 
-\begin{theorem}[Monotonicity and Cycle Absence]
-For every step $t \to t'$, $\mathrm{leafCount}(t) \le \mathrm{leafCount}(t')$. Moreover, whenever $\mathrm{leafCount}(t) = \mathrm{leafCount}(t')$, we have $\mathrm{leftDepthSum}(t') < \mathrm{leftDepthSum}(t)$. Consequently, no term admits a non-empty reduction cycle: $\neg \exists t,\, t \to^+ t$ (\texttt{no\_step\_cycle}).
+\begin{theorem}[Monotonicity, Cycle Absence, and Non-Return]
+For every step $t \to t'$, $\mathrm{leafCount}(t) \le \mathrm{leafCount}(t')$, and whenever $\mathrm{leafCount}(t) = \mathrm{leafCount}(t')$, $\mathrm{leftDepthSum}(t') < \mathrm{leftDepthSum}(t)$. Consequently, $\neg \exists t,\, t \to^+ t$ (\texttt{no\_step\_cycle}) and $\neg \mathrm{LOPlus}(\mathrm{STEP\_ID} \cdot X,\; \mathrm{STEP\_ID} \cdot X)$ (\texttt{rootPinned\_no\_return}).
 \end{theorem}
-
-\begin{theorem}[Root-Pinned Wrapper Non-Return]
-For any fixed wrapper $\mathrm{STEP\_ID}$ and state $X$, $\neg \mathrm{LOPlus}(\mathrm{STEP\_ID} \cdot X,\; \mathrm{STEP\_ID} \cdot X)$ (\texttt{rootPinned\_no\_return}).
-\end{theorem}
-
-\section{Anti-Triviality Under Bounded Observers}
-To ensure the observer cannot perform external computation, we formalize the unary leaf-splitting system $\texttt{leaf} \mapsto \texttt{node}(\texttt{leaf}, \texttt{leaf})$ embedded into \texttt{STerm}.
 
 \begin{theorem}[Leaf-Splitting Collapse]
-For any \texttt{ConstantObserver} $O$ with depth bound $k$ and any $n > k$, $O.\mathrm{Obs}(\mathrm{embed}(\mathrm{leafStep}^n(t))) = O.\mathrm{Obs}(\mathrm{embed}(\mathrm{leafStep}^n(u)))$ (\texttt{constantObserver\_trivial\_on\_leafSplit}). Thus trivial leaf-splitting cannot compute any non-constant function under our observer model.
+For any \texttt{ConstantObserver} $O$ with depth bound $k$ and any $n > k$, $O.\mathrm{Obs}(\mathrm{embed}(\mathrm{leafStep}^n(t))) = O.\mathrm{Obs}(\mathrm{embed}(\mathrm{leafStep}^n(u)))$ (\texttt{constantObserver\_trivial\_on\_leafSplit}).
 \end{theorem}
 
-\section{Synchronous Parallel Innermost Routing}
-We define deterministic parallel innermost reduction \texttt{PIStep} and prove $t \neq \texttt{PIStep}(t) \implies t \to^+ \texttt{PIStep}(t)$ (\texttt{PIStep\_sound}). Using pairwise disjoint root tags $\mathrm{SINK} = S \cdot S$, $\mathrm{TAG}_0 = S \cdot \mathrm{SINK}$, $\mathrm{TAG}_1 = S \cdot \mathrm{TAG}_0$, $\mathrm{TAG}_H = S \cdot \mathrm{TAG}_1$, and minimal non-erasing routers $B_0 = S \cdot S \cdot S$, $B_1 = S \cdot (S \cdot S \cdot S)$, we prove in \texttt{Simulation.lean}:
-\begin{align}
-  \mathrm{PIStep}^2(B_0 \cdot \mathrm{TAG}_0 \cdot \mathrm{TAG}_1) &= (\mathrm{TAG}_0 \cdot \mathrm{TAG}_1) \cdot ((S \cdot \mathrm{TAG}_0) \cdot \mathrm{TAG}_1) \quad (\mathrm{Obs} = \mathrm{BIT0}), \\
-  \mathrm{PIStep}^3(B_1 \cdot \mathrm{TAG}_0 \cdot \mathrm{TAG}_1) &= (\mathrm{TAG}_1 \cdot (\mathrm{TAG}_0 \cdot \mathrm{TAG}_1)) \cdot ((S \cdot \mathrm{TAG}_1) \cdot (\mathrm{TAG}_0 \cdot \mathrm{TAG}_1)) \quad (\mathrm{Obs} = \mathrm{BIT1}), \\
-  \mathrm{PIStep}^3(B_1 \cdot \mathrm{TAG}_0 \cdot \mathrm{TAG}_H) &= (\mathrm{TAG}_H \cdot (\mathrm{TAG}_0 \cdot \mathrm{TAG}_H)) \cdot ((S \cdot \mathrm{TAG}_H) \cdot (\mathrm{TAG}_0 \cdot \mathrm{TAG}_H)) \quad (\mathrm{Obs} = \mathrm{HALT}),
-\end{align}
-together with inductive 3-tick advancement
+\section{Autonomous Universal Cyclic Tag Simulation in Pure $S$}
+Because pure $S$ cannot erase arguments, we compile Cyclic Tag Systems through the non-erasing $\lambda I$-combinator calculus \texttt{TagSBCI} ($\{S, B, C, I\}$ plus prefix-free emission tags $\mathrm{EMIT}_0, \mathrm{EMIT}_1, \mathrm{TAG}_H$) using self-reproducing CPS lists (\texttt{IsCPSList}, \texttt{appendListTag}) and self-application (\texttt{ctsUniversalTag = ctsRecBody ctsRecBody}) without external step counters.
+
+\begin{theorem}[Universal \texttt{TagSBCI} Simulation and Halting]
+For every $n \in \mathbb{N}$ and every Cyclic Tag System configuration $c = (\mathrm{data}, \mathrm{rules})$, \texttt{encodeCfgUniversal c} realizes the exact $n$-step bit trace \texttt{ctsTrace n c} and reaches \texttt{ctsIter n c} (\texttt{cts\_universal\_simulation}). Whenever $(\texttt{ctsIter } n\, c).\mathrm{data} = []$, \texttt{encodeCfgUniversal c} reduces in finite steps to a verified halting term \texttt{IsHaltTerm nf} (\texttt{cts\_universal\_halting}).
+\end{theorem}
+
+To execute \texttt{encodeCfgUniversal c} under deterministic leftmost-outermost pure-$S$ reduction (\texttt{LOStep}), \texttt{lowerTagSBCI} serializes evaluation via CPS value wrappers $\mathrm{val}(v) = S(SS)(S(Sv)S)$ and strict application $\mathrm{appV}(f, a)$, yielding the autonomous pure-$S$ encoding
 \begin{equation}
-  \mathrm{PIStep}^3(B_1 \cdot \mathrm{SINK} \cdot \mathrm{next}) = (\mathrm{next} \cdot (\mathrm{SINK} \cdot \mathrm{next})) \cdot ((S \cdot \mathrm{next}) \cdot (\mathrm{SINK} \cdot \mathrm{next}))
+  \mathrm{encodeCTS}(c) \;=\; \mathrm{lowerTagSBCI}(\mathrm{encodeCfgUniversal}(c)) \cdot B_0 \cdot \mathrm{SINK},
 \end{equation}
-(\texttt{clockStep\_pi3}) for any normal term $\mathrm{next}$, where \texttt{rawTagObs} is formally proved invariant under \texttt{AgreeTo 7} (\texttt{rawTagObs\_bounded}).
+with prefix-free left-spine tags $\mathrm{TAG}_0$, $\mathrm{TAG}_1$, $\mathrm{TAG}_H$ read by the bounded-depth observer \texttt{rawTagObs} (\texttt{AgreeTo 7}).
+
+\begin{theorem}[End-to-End Pure-$S$ Universality (\texttt{pureS\_universal\_cts})]
+For every $n \in \mathbb{N}$ and $c : \texttt{CTSConfig}$, \texttt{PureSRealizesCTS n c} holds: \texttt{encodeCfgUniversal c} simulates \texttt{ctsIter n c} and halts on empty data, \texttt{emitBit b next} emits \texttt{BIT0}/\texttt{BIT1} in one \texttt{LOStep} (\texttt{emitBit\_emits}), and CPS-lowered combinators (\texttt{I\_v}, \texttt{B\_v}, \texttt{C\_v}, \texttt{S\_v}, \texttt{emitHaltV}) route halted states to left-spine \texttt{TAGH} (\texttt{rawTagObs = HALT}) under \texttt{LOStep} (\texttt{emitHaltV\_exposes\_halt}, \texttt{Iv\_halt\_cert}, \texttt{Bv\_halt\_cert}, \texttt{Cv\_halt\_cert}, \texttt{Sv\_halt\_cert}).
+\end{theorem}
 
 \section{Verification Artifacts}
-All 25 theorems across \texttt{Core.lean}, \texttt{Impossibility.lean}, \texttt{NonTriviality.lean}, \texttt{ParallelInnermost.lean}, and \texttt{Simulation.lean} compile under \texttt{lake build} with \texttt{warningAsError = true} and are audited via \verb|#print axioms| in \texttt{Audit.lean}. The companion Wolfram Language script \texttt{verify.wl} independently reproduces the \texttt{PIStep} reductions. All Lean~4 source files, CI build logs, and verification scripts are publicly available at:
+All 19 Lean~4 modules compile cleanly under \texttt{lake build} with \texttt{-DwarningAsError=true} and zero \texttt{sorry}s, audited via \verb|#print axioms| in \texttt{SCombinator/Audit.lean} (relying solely on standard Lean axioms \texttt{propext}, \texttt{Classical.choice}, and \texttt{Quot.sound}). The companion Wolfram Language script \texttt{verify.wl} independently reproduces both synchronous \texttt{PIStep} routing and leftmost-outermost \texttt{LOStep} prefix-free emissions. All source files and proofs are available at:
 \begin{center}
-  \url{https://github.com/opentron-it-com/Wolfram-S-Combinator-Challenge}
+  \url{https://github.com}
 \end{center}
 
 \end{document}

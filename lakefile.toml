@@ -18,6 +18,7 @@ roots = [
   "SCombinator.CTSCerts2", "SCombinator.CTSHelpers", "SCombinator.CTSDataRot",
   "SCombinator.CTSSim",
   "SCombinator.Simulation",
+  "SCombinator.LowerSim",
   "SCombinator.Audit"
 ]
 leanOptions = { warningAsError = true }
