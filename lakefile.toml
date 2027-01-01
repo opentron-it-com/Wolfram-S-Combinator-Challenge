@@ -11,6 +11,12 @@ roots = [
   "SCombinator.ImpossibilityTest",
   "SCombinator.NonTriviality",
   "SCombinator.ParallelInnermost",
+  "SCombinator.CTSDefs",
+  "SCombinator.LambdaI",
+  "SCombinator.SpineSubst",
+  "SCombinator.CTSCerts",
+  "SCombinator.CTSCerts2", "SCombinator.CTSHelpers", "SCombinator.CTSDataRot",
+  "SCombinator.CTSSim",
   "SCombinator.Simulation",
   "SCombinator.Audit"
 ]

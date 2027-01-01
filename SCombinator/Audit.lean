@@ -1,30 +1,61 @@
 import SCombinator.Core
-import SCombinator.Impossibility
-import SCombinator.NonTriviality
-import SCombinator.ParallelInnermost
+import SCombinator.LambdaI
 import SCombinator.Simulation
+
 #print axioms SCombinator.LOStep_deterministic
 #print axioms SCombinator.LOStep_sound
 #print axioms SCombinator.LOStep_eq_none_iff
-#print axioms SCombinator.ConstantObserver.isLeaf
-#print axioms SCombinator.leafCount_le_of_step
-#print axioms SCombinator.leftDepthSum_lt_of_step
-#print axioms SCombinator.stepPlus_measure
-#print axioms SCombinator.no_step_cycle
-#print axioms SCombinator.not_rootPinnedCapacityBound
-#print axioms SCombinator.not_rootPinnedCapacityBoundPlus
-#print axioms SCombinator.rootPinned_unbounded_witness
-#print axioms SCombinator.rootPinned_leafCount_le
-#print axioms SCombinator.rootPinned_measure
-#print axioms SCombinator.rootPinned_no_return
-#print axioms SCombinator.embedLeaf_agree_iff
-#print axioms SCombinator.leafStepN_collapse
-#print axioms SCombinator.constantObserver_trivial_on_leafSplit
-#print axioms SCombinator.PIStep_sound
-#print axioms SCombinator.rawTagObs_bounded
-#print axioms SCombinator.pi_select_B0_sound
-#print axioms SCombinator.pi_select_B1_sound
-#print axioms SCombinator.pi_select_HALT_sound
-#print axioms SCombinator.clockStep_pi3
-#print axioms SCombinator.clockTower1_reaches_halt_obs
-#print axioms SCombinator.clockStep_sound
+#print axioms SCombinator.dpair_fst_TAG0
+#print axioms SCombinator.dpair_fst_TAG1
+#print axioms SCombinator.dpair_fst_TAGH
+#print axioms SCombinator.emitHalt_emits
+#print axioms SCombinator.emitBit_emits
+#print axioms SCombinator.sample_halts
+#print axioms SCombinator.halt_halts
+#print axioms SCombinator.encodeCTS_non_atomic
+#print axioms SCombinator.pureS_emit_seq_verified
+#print axioms SCombinator.lambdaI_universal_engine_verified
+#print axioms SCombinator.cts_to_pureS_halt_bridge
+#print axioms SCombinator.cts_to_pureS_step_bridge
+#print axioms SCombinator.LambdaI.val_app_two_steps
+#print axioms SCombinator.LambdaI.stepStar_appR_of_nf
+#print axioms SCombinator.LambdaI.lowerTagSBCI_prim_is_val
+#print axioms SCombinator.LambdaI.appV_app_three_steps
+#print axioms SCombinator.LambdaI.kPure_app_one_step
+#print axioms SCombinator.LambdaI.kApply_app_two_steps
+#print axioms SCombinator.LambdaI.mkLam1_is_val
+#print axioms SCombinator.LambdaI.makeKInto_app_three_steps
+#print axioms SCombinator.ctsStep_of_data_nil
+#print axioms SCombinator.ctsIter_of_data_nil
+#print axioms SCombinator.ctsHalts_iff_step
+#print axioms SCombinator.pureS_realizes_expectedObs
+#print axioms SCombinator.LambdaI.tagStep_deterministic
+#print axioms SCombinator.LambdaI.tagNF_add
+#print axioms SCombinator.LambdaI.encodeDataTag_nil
+#print axioms SCombinator.LambdaI.encodeDataTag_cons
+#print axioms SCombinator.LambdaI.encodeRulesTag_nil
+#print axioms SCombinator.LambdaI.encodeRulesTag_cons
+#print axioms SCombinator.LambdaI.tagNF_of_step_none
+#print axioms SCombinator.LambdaI.tagStep_I
+#print axioms SCombinator.LambdaI.tagStep_B
+#print axioms SCombinator.LambdaI.tagStep_C
+#print axioms SCombinator.LambdaI.tagStep_S
+#print axioms SCombinator.LambdaI.hasTagHLeft_app
+#print axioms SCombinator.LambdaI.tagObsTrace_emit0
+#print axioms SCombinator.LambdaI.tagObsTrace_emit1
+#print axioms SCombinator.LambdaI.tagH_terminal
+#print axioms SCombinator.LambdaI.tagStep_emit0
+#print axioms SCombinator.LambdaI.tagStep_emit1
+#print axioms SCombinator.LambdaI.tagNF_emit0
+#print axioms SCombinator.LambdaI.tagNF_emit1
+#print axioms SCombinator.LambdaI.pairN_spec
+#print axioms SCombinator.LambdaI.sel0N_spec
+#print axioms SCombinator.LambdaI.sel1N_spec
+#print axioms SCombinator.LambdaI.nilLN_spec
+#print axioms SCombinator.LambdaI.consLN_spec
+#print axioms SCombinator.LambdaI.isCPSList_append
+#print axioms SCombinator.LambdaI.cts_universal_simulation
+
+#print axioms SCombinator.cts_universal_simulation
+#print axioms SCombinator.cts_universal_halting
+#print axioms SCombinator.cts_to_pureS_universal_bridge
