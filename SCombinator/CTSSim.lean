@@ -1127,4 +1127,109 @@ theorem cts_universal_halting (n : Nat) (c : CTSConfig) (hh : (ctsIter n c).data
   exact Exists.intro (k1 + k2) (Exists.intro nf' (And.intro (tagIter_trans h3.1 h6.1) h6.2))
 }
 
+
+inductive IsEmittedTagH : TagSBCI -> Prop where
+  | tagHApp {f a : TagSBCI} : hasTagHLeft f = true -> IsEmittedTagH (.app f a)
+  | emit0 {rest : TagSBCI} (more : List TagSBCI) :
+      IsEmittedTagH rest -> IsEmittedTagH (applyList (.app .EMIT0 rest) more)
+  | emit1 {rest : TagSBCI} (more : List TagSBCI) :
+      IsEmittedTagH rest -> IsEmittedTagH (applyList (.app .EMIT1 rest) more)
+
+theorem isEmittedTagH_applyList_tagH : forall (xs : List TagSBCI) {f a : TagSBCI},
+    hasTagHLeft f = true -> IsEmittedTagH (applyList (.app f a) xs)
+  | List.nil, _, _, hf => IsEmittedTagH.tagHApp hf
+  | y :: ys, f, a, hf => isEmittedTagH_applyList_tagH ys (f := .app f a) (a := y) hf
+
+theorem anyCont_applyList_reaches_emittedTagH {g : TagSBCI} (hg : AnyCont g)
+    (xs : List TagSBCI) (hne : xs != List.nil) :
+    exists k nf, And (tagIter k (applyList g xs) = some nf) (IsEmittedTagH nf) := by {
+  induction hg generalizing xs with
+  | tagh =>
+    cases xs with
+    | nil => simp at hne
+    | cons a ys =>
+      exact Exists.intro 0 (Exists.intro (applyList (.app .TAGH a) ys)
+        (And.intro rfl (isEmittedTagH_applyList_tagH ys rfl)))
+  | @ci x g' _ ih =>
+    have h2 : spineIter 2 (.app (.app (.app .C .I) x) g') = some (.app g' x) := by
+      dsimp [spineIter, spineStep]
+    have hpush : spineIter 2 (applyList (.app (.app (.app .C .I) x) g') xs) =
+        some (applyList g' (x :: xs)) :=
+      spineIter_applyList h2 xs
+    cases ih (x :: xs) (by simp) with
+    | intro k1 hex1 =>
+      cases hex1 with
+      | intro nf1 hand1 =>
+        exact Exists.intro (2 + k1) (Exists.intro nf1
+          (And.intro (tagIter_trans (tagIter_of_spineIter hpush) hand1.1) hand1.2))
+  | @app x g' _ ih =>
+    have happ : applyList (.app g' x) xs = applyList g' (x :: xs) := rfl
+    rw [happ]
+    exact ih (x :: xs) (by simp)
+  | @leftI g' _ ih =>
+    have h1 : spineIter 1 (.app .I g') = some g' := by
+      dsimp [spineIter, spineStep]
+    have hpush : spineIter 1 (applyList (.app .I g') xs) = some (applyList g' xs) :=
+      spineIter_applyList h1 xs
+    cases ih xs hne with
+    | intro k1 hex1 =>
+      cases hex1 with
+      | intro nf1 hand1 =>
+        exact Exists.intro (1 + k1) (Exists.intro nf1
+          (And.intro (tagIter_trans (tagIter_of_spineIter hpush) hand1.1) hand1.2))
+}
+
+theorem emitsList_emittedTagH {bs : List Bool} {t' u : TagSBCI} (he : EmitsList bs t' u)
+    {k : Nat} {nf : TagSBCI} (hk : tagIter k t' = some nf) (hh : IsEmittedTagH nf) :
+    exists nf', And (tagIter k u = some nf') (IsEmittedTagH nf') := by {
+  induction he generalizing k nf with
+  | nil _ => exact Exists.intro nf (And.intro hk hh)
+  | cons b more _ ih =>
+    cases ih hk hh with | intro nf' h1 =>
+    refine Exists.intro (applyList (.app (if b then .EMIT1 else .EMIT0) nf') more)
+      (And.intro (tagIter_applyList_emit b more h1.1) ?_);
+    cases b with
+    | false => exact IsEmittedTagH.emit0 more h1.2
+    | true => exact IsEmittedTagH.emit1 more h1.2
+}
+
+theorem isUnivState_halts_emittedTagH {t : TagSBCI} {c : CTSConfig} (hs : IsUnivState t c) (hd : c.data = List.nil) :
+    exists k nf, And (tagIter k t = some nf) (IsEmittedTagH nf) := by {
+  cases hs with | intro nh h1 => cases h1 with | intro na h2 => cases h2 with | intro sh h3 => cases h3 with | intro sa h4 =>
+  cases h4 with | intro qD h5 => cases h5 with | intro qR h6 => cases h6 with | intro g h7 => cases h7 with | intro extra h8 =>
+  have hsh := h8.1; have hqD := h8.2.2.1; have hg := h8.2.2.2.2.1;
+  rw [h8.2.2.2.2.2]; rw [hd, List.map_nil] at hqD;
+  let sub0 : Nat -> TagSBCI := fun m => match m with | 0 => sa | 1 => qD | 2 => qR | 3 => g | _ => .I;
+  have hinit : spineIter (nh + 7) (.app (.app (.app (.app sh sa) qD) qR) g) =
+      some (.app (.app (.app qD onNilDU) (substTag sub0 onConsDU)) g) := by {
+    have h7s := spineIter_subst sub0 spine_univ_init_7;
+    simp only [substTag_app, substTag_var, substTag_of_noVar sub0 noVar_ctsRecBody, substTag_of_noVar sub0 noVar_onNilDU] at h7s;
+    exact spineIter_trans (spine_goodCtsSelf hsh sa qD qR g) h7s
+  };
+  cases hqD extra onNilDU (substTag sub0 onConsDU) g with | intro k1 h1' => cases h1' with | intro more1 h2' => cases h2' with | intro g1 h3' =>
+  let sN : Nat -> TagSBCI := fun m => match m with | 10 => substTag sub0 onConsDU | 3 => g1 | _ => .I;
+  have h2 : spineIter 2 (.app (.app onNilDU (substTag sub0 onConsDU)) g1) =
+      some (.app g1 (substTag sub0 onConsDU)) := by {
+    have h := spineIter_subst sN spine_univ_nilD_2;
+    simp only [substTag_app, substTag_var, substTag_of_noVar sN noVar_onNilDU] at h; exact h
+  };
+  cases anyCont_applyList_reaches_emittedTagH (h3'.2 hg) (substTag sub0 onConsDU :: (more1 ++ extra)) (by simp) with
+
+  | intro k2 h4' => cases h4' with | intro nf h5' =>
+  refine Exists.intro ((nh + 7) + ((k1 + 2) + k2)) (Exists.intro nf (And.intro ?_ h5'.2));
+  have st1 := tagIter_of_spineIter (spineIter_applyList hinit extra);
+  have st2 : tagIter (k1 + 2) (applyList (.app (.app (.app qD onNilDU) (substTag sub0 onConsDU)) g) extra) =
+      some (applyList (.app g1 (substTag sub0 onConsDU)) (more1 ++ extra)) :=
+    tagIter_trans h3'.1 (tagIter_of_spineIter (spineIter_applyList h2 (more1 ++ extra)));
+  exact tagIter_trans st1 (tagIter_trans st2 h5'.1)
+}
+
+theorem cts_universal_halting_emittedTagH (n : Nat) (c : CTSConfig) (hh : (ctsIter n c).data = List.nil) :
+    exists k nf, And (tagIter k (encodeCfgUniversal c) = some nf) (IsEmittedTagH nf) := by {
+  cases cts_universal_simulation n c with | intro k1 h1 => cases h1 with | intro t1 h2 => cases h2 with | intro u1 h3 =>
+  cases isUnivState_halts_emittedTagH h3.2.2 hh with | intro k2 h4 => cases h4 with | intro nf h5 =>
+  cases emitsList_emittedTagH h3.2.1 h5.1 h5.2 with | intro nf' h6 =>
+  exact Exists.intro (k1 + k2) (Exists.intro nf' (And.intro (tagIter_trans h3.1 h6.1) h6.2))
+}
+
 end SCombinator.LambdaI

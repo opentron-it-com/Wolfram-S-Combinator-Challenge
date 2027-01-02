@@ -1,3 +1,4 @@
+import SCombinator.FinalHalting
 import SCombinator.LowerSim
 
 #print axioms SCombinator.LOStep_deterministic
@@ -65,3 +66,9 @@ import SCombinator.LowerSim
 #print axioms SCombinator.LambdaI.lowerTagSBCI_combinator_basis_sound
 #print axioms SCombinator.LambdaI.tagIter_lower_halt_transport
 #print axioms SCombinator.LambdaI.pureS_universal_cts
+#print axioms SCombinator.LambdaI.tagStep_preserves_isEmittedTagH
+#print axioms SCombinator.LambdaI.tagIter_preserves_isEmittedTagH
+#print axioms SCombinator.LambdaI.encodeCTS_halts_of_step_sound
+#print axioms SCombinator.LambdaI.SimVal.mono
+
+#print axioms SCombinator.LambdaI.encodeCTS_halts_of_isEmittedTagHrn#print axioms SCombinator.LambdaI.pureS_universal_cts_haltingrn

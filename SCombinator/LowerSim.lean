@@ -322,8 +322,8 @@ theorem sym2HeadLOStep_sound (a k : STerm) : forall s s',
       rw [hs] at h; simp only [Option.map, Option.some.injEq] at h
       subst h
       have ih := sym2HeadLOStep_sound a k (.app (.app (.app a1 a2) f2) f3) w hs
-      simp only [evalSym2, LOStep] at ih ⊢
-      rw [ih]
+      simp only [evalSym2] at ih ⊢
+      exact loStep_appL_some (evalSym2 a k x) ih (fun p q heq => by cases heq)
   | .S, _, h => by simp [sym2HeadLOStep] at h
   | .B0, _, h => by simp [sym2HeadLOStep] at h
   | .SINK, _, h => by simp [sym2HeadLOStep] at h
@@ -563,6 +563,12 @@ theorem sym5HeadLOStep_sound (vf vg vx k d : STerm) : forall s s',
     simp only [sym5HeadLOStep, Option.some.injEq] at h
     subst h
     simp [evalSym5, SINK]; rfl
+  | .app (.app (.app .SINK y) z) x, s', h => by
+    simp only [sym5HeadLOStep, Option.map, Option.some.injEq] at h
+    subst h
+    have hs1 : LOStep (evalSym5 vf vg vx k d (.app (.app .SINK y) z)) = some (evalSym5 vf vg vx k d (.app (.app .S z) (.app y z))) := by simp [evalSym5, SINK]; rfl
+    simp only [evalSym5]
+    exact loStep_appL_some (evalSym5 vf vg vx k d x) hs1 (fun p q heq => by simp [evalSym5, SINK] at heq)
   | .app (.app (.app (.app a1 a2) f2) f3) x, s', h => by
     simp only [sym5HeadLOStep] at h
     cases hs : sym5HeadLOStep (.app (.app (.app a1 a2) f2) f3) with
@@ -571,12 +577,8 @@ theorem sym5HeadLOStep_sound (vf vg vx k d : STerm) : forall s s',
       rw [hs] at h; simp only [Option.map, Option.some.injEq] at h
       subst h
       have ih := sym5HeadLOStep_sound vf vg vx k d (.app (.app (.app a1 a2) f2) f3) w hs
-      simp only [evalSym5, LOStep] at ih ⊢
-      rw [ih]
-  | .app (.app (.app .SINK y) z) x, s', h => by
-    simp only [sym5HeadLOStep, Option.map, Option.some.injEq] at h
-    subst h
-    simp [evalSym5, SINK]; rfl
+      simp only [evalSym5] at ih ⊢
+      exact loStep_appL_some (evalSym5 vf vg vx k d x) ih (fun p q heq => by cases heq)
   | .S, _, h => by simp [sym5HeadLOStep] at h
   | .B0, _, h => by simp [sym5HeadLOStep] at h
   | .SINK, _, h => by simp [sym5HeadLOStep] at h
@@ -1102,7 +1104,7 @@ theorem CPSPreservesHalt.appL_tag {f1 : STerm} {f2 : TagSBCI} (a : STerm)
   CPSPreservesHalt.appL a (lowerTagSBCI_ne_SSINK f2) hf
 
 
-/-! ## Step 3c: `TAG0` / `TAG1` Normal-Form Wrapper Halting Preservation -/
+/-! ## Step 3c: `TAG0` / `TAG1` normal-Form Wrapper Halting Preservation -/
 
 /-! ## Step 3c: `EMIT0` / `EMIT1` Bit-Emission Wrapper Unrolling -/
 
@@ -1328,12 +1330,6 @@ theorem emitsHaltAllContexts_applyList_tag (more : List TagSBCI) {t : TagSBCI}
 
 /-! ## Step 3c-3: Structural `IsEmittedTagH` Adequacy -/
 
-inductive IsEmittedTagH : TagSBCI -> Prop where
-  | tagHApp {f a : TagSBCI} : hasTagHLeft f = true -> IsEmittedTagH (.app f a)
-  | emit0 {rest : TagSBCI} (more : List TagSBCI) :
-      IsEmittedTagH rest -> IsEmittedTagH (applyList (.app .EMIT0 rest) more)
-  | emit1 {rest : TagSBCI} (more : List TagSBCI) :
-      IsEmittedTagH rest -> IsEmittedTagH (applyList (.app .EMIT1 rest) more)
 
 theorem emitsHaltAllContexts_of_isEmittedTagH {nf : TagSBCI} (h : IsEmittedTagH nf) :
     EmitsHaltAllContexts (lowerTagSBCI nf) := by
@@ -1412,5 +1408,664 @@ theorem encodeCTS_halts_of_step_sound (k : Nat) (c : CTSConfig) (nf : TagSBCI)
     PureSReachesHalt (encodeCTS c) := by
   have hcbv := tagIter_cbvHalt_of_steps k (encodeCfgUniversal c) nf hiter hsteps (cbvHalt_of_isEmittedTagH hhalt)
   exact encodeCTS_halts_of_cbvHalt c hcbv
+
+
+
+/-! ## Step 4A: IsEmittedTagH Invariance & Step-Indexed Logical Relation (SimVal / SimExpr) -/
+
+def sym5_val_app_term : SymTerm5 :=
+  .app (.app (sym5AppV (sym5Val .varF) .varX) .varK) .varD
+
+theorem val_app_safeIter_8_isSome : (sym5SafeIter 8 sym5_val_app_term).isSome = true := by decide
+
+theorem val_app_unroll (vf x k d : STerm) (extra : List STerm) :
+    exists u : SymTerm5,
+      And (sym5SafeIter 8 sym5_val_app_term = some u)
+          (StepStar (applySpine ((val vf @~ x) @@ k @@ d) extra)
+                    (applySpine (evalSym5 vf S x k d u) extra)) := by
+  have hf := val_app_safeIter_8_isSome
+  cases e : sym5SafeIter 8 sym5_val_app_term with
+  | none => rw [e] at hf; simp at hf
+  | some u =>
+    refine Exists.intro u (And.intro rfl ?_)
+    have heq : evalSym5 vf S x k d sym5_val_app_term = (val vf @~ x) @@ k @@ d := rfl
+    rw [<- heq]
+    exact applySpine_evalSym5_safeIter vf S x k d 8 sym5_val_app_term u extra e
+
+theorem val_app_head_is_varF_spine2 :
+    (match sym5SafeIter 8 sym5_val_app_term with
+     | some u =>
+       match peelSym5 u with
+       | (.varF, _ :: _ :: _) => true
+       | _ => false
+     | none => false) = true := by decide
+
+theorem tagIter_succ_of_tagStep_none (m : Nat) {w : TagSBCI}
+    (hw : tagStep w = none) : tagIter (m + 1) w = none := by
+  simp only [tagIter, hw, Option.bind]
+
+theorem tagStep_preserves_hasTagHLeft : forall {u v : TagSBCI},
+    hasTagHLeft u = true -> tagStep u = some v -> hasTagHLeft v = true
+  | .app .TAGH _, _, _, hstep => by
+    simp [tagStep] at hstep
+    rcases hstep with ⟨a, _, rfl⟩
+    simp [hasTagHLeft]
+  | .app (.app f1 a1) a2, v, hu, hstep => by
+    simp only [hasTagHLeft] at hu
+    cases f1 with
+    | TAGH =>
+      simp only [tagStep] at hstep
+      cases ha1 : tagStep a1 with
+      | some a1' => rw [ha1] at hstep; simp at hstep; subst hstep; rfl
+      | none =>
+        rw [ha1] at hstep
+        cases ha2 : tagStep a2 with
+        | none => rw [ha2] at hstep; simp at hstep
+        | some a2' => rw [ha2] at hstep; simp at hstep; subst hstep; rfl
+    | app f2 b2 =>
+      have hf2 : hasTagHLeft (.app (.app f2 b2) a1) = true := hu
+      have hts : tagStep (.app (.app (.app f2 b2) a1) a2) =
+          match tagStep (.app (.app f2 b2) a1) with
+          | some g' => some (.app g' a2)
+          | none => Option.map (.app (.app (.app f2 b2) a1)) (tagStep a2) := by
+        cases f2 <;> (try simp [hasTagHLeft] at hu) <;> rfl
+      rw [hts] at hstep
+      cases hsf : tagStep (.app (.app f2 b2) a1) with
+      | some f' =>
+        rw [hsf] at hstep; simp at hstep; subst hstep
+        have hf' := tagStep_preserves_hasTagHLeft hf2 hsf
+        simp [hasTagHLeft, hf']
+      | none =>
+        rw [hsf] at hstep
+        cases hsa : tagStep a2 with
+        | none => rw [hsa] at hstep; simp at hstep
+        | some a2' => rw [hsa] at hstep; simp at hstep; subst hstep; exact hu
+    | _ => simp [hasTagHLeft] at hu
+  | .TAGH, _, _, hstep => by simp [tagStep] at hstep
+  | .S, _, hu, _ => by simp [hasTagHLeft] at hu
+  | .I, _, hu, _ => by simp [hasTagHLeft] at hu
+  | .B, _, hu, _ => by simp [hasTagHLeft] at hu
+  | .C, _, hu, _ => by simp [hasTagHLeft] at hu
+  | .TAG0, _, hu, _ => by simp [hasTagHLeft] at hu
+  | .TAG1, _, hu, _ => by simp [hasTagHLeft] at hu
+  | .EMIT0, _, hu, _ => by simp [hasTagHLeft] at hu
+  | .EMIT1, _, hu, _ => by simp [hasTagHLeft] at hu
+  | .var _, _, hu, _ => by simp [hasTagHLeft] at hu
+
+def IsNonRedexApp : TagSBCI -> Prop
+  | .app f _ =>
+      f ≠ .B ∧ f ≠ .C ∧ f ≠ .S ∧ f ≠ .I ∧
+      (∀ g, f ≠ .app .B g) ∧ (∀ g, f ≠ .app .C g) ∧ (∀ g, f ≠ .app .S g)
+  | _ => False
+
+theorem isNonRedexApp_app {h : TagSBCI} (hh : IsNonRedexApp h) (y : TagSBCI) :
+    IsNonRedexApp (.app h y) := by
+  cases h with
+  | app f a =>
+    rcases hh with ⟨hB, hC, hS, _, _, _, _⟩
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    · intro e; cases e
+    · intro e; cases e
+    · intro e; cases e
+    · intro e; cases e
+    · intro g e; cases e; exact hB rfl
+    · intro g e; cases e; exact hC rfl
+    · intro g e; cases e; exact hS rfl
+  | _ => cases hh
+
+theorem tagStep_app_of_isNonRedexApp {h y : TagSBCI} (hh : IsNonRedexApp h) :
+    tagStep (.app h y) = match tagStep h with
+      | some h' => some (.app h' y)
+      | none => Option.map (.app h) (tagStep y) := by
+  cases h with
+  | app f a =>
+    rcases hh with ⟨hB, hC, hS, hI, hB1, hC1, hS1⟩
+    cases f with
+    | app f' a' =>
+      cases f' with
+      | B => exact False.elim (hB1 a' rfl)
+      | C => exact False.elim (hC1 a' rfl)
+      | S => exact False.elim (hS1 a' rfl)
+      | _ => rfl
+    | _ => simp at hB hC hS hI <;> rfl
+  | _ => cases hh
+
+theorem tagStep_applyList_of_step : forall (more : List TagSBCI) {h h' : TagSBCI},
+    IsNonRedexApp h ->
+    tagStep h = some h' ->
+    tagStep (applyList h more) = some (applyList h' more)
+  | List.nil, _, _, _, hs => hs
+  | y :: ys, h, h', hh, hs => by
+    have happ : tagStep (.app h y) = some (.app h' y) := by
+      rw [tagStep_app_of_isNonRedexApp hh, hs]
+    exact tagStep_applyList_of_step ys (isNonRedexApp_app hh y) happ
+
+theorem tagStep_applyList_inert : forall (more : List TagSBCI) {h v : TagSBCI},
+    IsNonRedexApp h ->
+    tagStep h = none ->
+    tagStep (applyList h more) = some v ->
+    exists more', v = applyList h more'
+  | List.nil, h, v, _, hnone, hstep => by
+    rw [applyList, hnone] at hstep; simp at hstep
+  | y :: ys, h, v, hh, hnone, hstep => by
+    cases hy : tagStep y with
+    | some y' =>
+      have happ : tagStep (.app h y) = some (.app h y') := by
+        rw [tagStep_app_of_isNonRedexApp hh, hnone, hy]; rfl
+      have hfull := tagStep_applyList_of_step ys (isNonRedexApp_app hh y) happ
+      rw [applyList, hfull, Option.some.injEq] at hstep
+      exact Exists.intro (y' :: ys) hstep.symm
+    | none =>
+      have happ : tagStep (.app h y) = none := by
+        rw [tagStep_app_of_isNonRedexApp hh, hnone, hy]; rfl
+      cases tagStep_applyList_inert ys (isNonRedexApp_app hh y) happ hstep with
+      | intro ys' hys' => exact Exists.intro (y :: ys') hys'
+
+theorem tagStep_hasTagHLeft_app_is_app : forall {f a v : TagSBCI},
+    hasTagHLeft f = true -> tagStep (.app f a) = some v -> exists f' a', v = .app f' a'
+  | .TAGH, a, v, _, hstep => by
+    simp [tagStep] at hstep
+    rcases hstep with ⟨a', _, rfl⟩
+    exact ⟨.TAGH, a', rfl⟩
+  | .app f1 a1, a, v, hf, hstep => by
+    simp only [hasTagHLeft] at hf
+    cases f1 with
+    | TAGH =>
+      simp only [tagStep] at hstep
+      cases ha1 : tagStep a1 with
+      | some a1' => rw [ha1] at hstep; simp at hstep; subst hstep; exact ⟨_, _, rfl⟩
+      | none =>
+        rw [ha1] at hstep
+        cases ha : tagStep a with
+        | none => rw [ha] at hstep; simp at hstep
+        | some a' => rw [ha] at hstep; simp at hstep; subst hstep; exact ⟨_, _, rfl⟩
+    | app f2 b2 =>
+      have hts : tagStep (.app (.app (.app f2 b2) a1) a) =
+          match tagStep (.app (.app f2 b2) a1) with
+          | some g' => some (.app g' a)
+          | none => Option.map (.app (.app (.app f2 b2) a1)) (tagStep a) := by
+        cases f2 <;> (try simp [hasTagHLeft] at hf) <;> rfl
+      rw [hts] at hstep
+      cases hsf : tagStep (.app (.app f2 b2) a1) with
+      | some f' => rw [hsf] at hstep; simp at hstep; subst hstep; exact ⟨_, _, rfl⟩
+      | none =>
+        rw [hsf] at hstep
+        cases hsa : tagStep a with
+        | none => rw [hsa] at hstep; simp at hstep
+        | some a' => rw [hsa] at hstep; simp at hstep; subst hstep; exact ⟨_, _, rfl⟩
+    | _ => simp [hasTagHLeft] at hf
+  | .S, _, _, hf, _ => by simp [hasTagHLeft] at hf
+  | .I, _, _, hf, _ => by simp [hasTagHLeft] at hf
+  | .B, _, _, hf, _ => by simp [hasTagHLeft] at hf
+  | .C, _, _, hf, _ => by simp [hasTagHLeft] at hf
+  | .TAG0, _, _, hf, _ => by simp [hasTagHLeft] at hf
+  | .TAG1, _, _, hf, _ => by simp [hasTagHLeft] at hf
+  | .EMIT0, _, _, hf, _ => by simp [hasTagHLeft] at hf
+  | .EMIT1, _, _, hf, _ => by simp [hasTagHLeft] at hf
+  | .var _, _, _, hf, _ => by simp [hasTagHLeft] at hf
+
+theorem tagStep_preserves_isEmittedTagH {u v : TagSBCI}
+    (hu : IsEmittedTagH u) (hstep : tagStep u = some v) : IsEmittedTagH v := by
+  induction hu generalizing v with
+  | @tagHApp f a hf =>
+    have hv := tagStep_preserves_hasTagHLeft (u := .app f a) hf hstep
+    rcases tagStep_hasTagHLeft_app_is_app hf hstep with ⟨f1, a1, rfl⟩
+    exact IsEmittedTagH.tagHApp hv
+  | @emit0 rest more hrest ih =>
+    have hnr : IsNonRedexApp (.app .EMIT0 rest) := by
+      simp [IsNonRedexApp]
+    cases hr : tagStep rest with
+    | some r' =>
+      have happ : tagStep (.app .EMIT0 rest) = some (.app .EMIT0 r') := by simp [tagStep, hr]
+      have hfull := tagStep_applyList_of_step more hnr happ
+      rw [hfull, Option.some.injEq] at hstep
+      subst hstep
+      exact IsEmittedTagH.emit0 more (ih hr)
+    | none =>
+      have h0 : tagStep (.app .EMIT0 rest) = none := by simp [tagStep, hr]
+      cases tagStep_applyList_inert more hnr h0 hstep with
+      | intro more' hmore' =>
+        subst hmore'
+        exact IsEmittedTagH.emit0 more' hrest
+  | @emit1 rest more hrest ih =>
+    have hnr : IsNonRedexApp (.app .EMIT1 rest) := by
+      simp [IsNonRedexApp]
+    cases hr : tagStep rest with
+    | some r' =>
+      have happ : tagStep (.app .EMIT1 rest) = some (.app .EMIT1 r') := by simp [tagStep, hr]
+      have hfull := tagStep_applyList_of_step more hnr happ
+      rw [hfull, Option.some.injEq] at hstep
+      subst hstep
+      exact IsEmittedTagH.emit1 more (ih hr)
+    | none =>
+      have h0 : tagStep (.app .EMIT1 rest) = none := by simp [tagStep, hr]
+      cases tagStep_applyList_inert more hnr h0 hstep with
+      | intro more' hmore' =>
+        subst hmore'
+        exact IsEmittedTagH.emit1 more' hrest
+
+theorem tagIter_preserves_isEmittedTagH : forall {d : Nat} {u v : TagSBCI},
+    IsEmittedTagH u -> tagIter d u = some v -> IsEmittedTagH v
+  | 0, u, v, hu, h => by
+    simp only [tagIter, Option.some.injEq] at h
+    subst h
+    exact hu
+  | d + 1, u, v, hu, h => by
+    simp only [tagIter] at h
+    cases hs : tagStep u with
+    | none => rw [hs] at h; simp at h
+    | some w =>
+      rw [hs, Option.some_bind] at h
+      exact tagIter_preserves_isEmittedTagH (tagStep_preserves_isEmittedTagH hu hs) h
+
+def isHeadValBool : TagSBCI -> Bool
+  | .S | .I | .B | .C | .TAG0 | .TAG1 | .TAGH | .EMIT0 | .EMIT1 | .var _ => true
+  | .app .B _ | .app (.app .B _) _ => true
+  | .app .C _ | .app (.app .C _) _ => true
+  | .app .S _ | .app (.app .S _) _ => true
+  | .app .TAG0 _ | .app (.app .TAG0 _) _ => true
+  | .app .TAG1 _ | .app (.app .TAG1 _) _ => true
+  | .app .EMIT0 _ | .app .EMIT1 _ | .app (.var _) _ => true
+  | .app .TAGH _ => true
+  | _ => false
+
+def IsHeadVal (t : TagSBCI) : Prop := isHeadValBool t = true
+
+def FirstHeadValAt (m : Nat) (e w : TagSBCI) : Prop :=
+  tagIter m e = some w ∧ (forall i u, i < m -> tagIter i e = some u -> ¬IsHeadVal u)
+
+/-! ## Step 4B: Kripke Logical Relation (SimVal / SimExpr) & Fundamental Adequacy -/
+
+def IsCPSCont (k : STerm) : Prop :=
+  k = B0 ∨ exists (arg k0 : STerm), k = S @@ (S @@ kApply arg) @@ SINK @@ k0
+
+theorem isCPSCont_B0 : IsCPSCont B0 := Or.inl rfl
+
+theorem isCPSCont_app (arg k0 : STerm) : IsCPSCont (S @@ (S @@ kApply arg) @@ SINK @@ k0) :=
+  Or.inr ⟨arg, k0, rfl⟩
+
+mutual
+def SimVal : Nat -> TagSBCI -> STerm -> Prop
+  | 0, v, pv => And (IsHeadVal v) (IsEmittedTagH v -> EmitsHaltAllContexts (val pv))
+  | n + 1, v, pv => And (And (IsHeadVal v) (IsEmittedTagH v -> EmitsHaltAllContexts (val pv)))
+      (forall (j : Nat), j <= n -> forall (a : TagSBCI) (ta : STerm), SimExpr j a ta ->
+        forall (k d : STerm) (extra : List STerm), IsCPSCont k ->
+          (forall (w : TagSBCI) (pw : STerm), (exists m, FirstHeadValAt m (.app v a) w) -> SimVal j w pw ->
+            EmitsHalt (applySpine (val pw @@ k @@ d) extra)) ->
+          let k1 := S @@ (S @@ kApply ta) @@ SINK @@ k
+          EmitsHalt (applySpine (val pv @@ k1) ((k @@ k1) :: (S @@ S @@ S @@ k) :: d :: extra)))
+def SimExpr (n : Nat) (e : TagSBCI) (t : STerm) : Prop :=
+  forall (k d : STerm) (extra : List STerm), IsCPSCont k ->
+    (forall (w : TagSBCI) (pw : STerm), (exists m, FirstHeadValAt m e w) -> SimVal n w pw ->
+      EmitsHalt (applySpine (val pw @@ k @@ d) extra)) ->
+    EmitsHalt (applySpine (t @@ k @@ d) extra)
+end
+
+theorem SimVal.mono : forall {n m : Nat} {v : TagSBCI} {pv : STerm},
+    m <= n -> SimVal n v pv -> SimVal m v pv
+  | 0, 0, _, _, _, h => h
+  | _ + 1, 0, _, _, _, h => by
+    simp only [SimVal] at h ⊢
+    exact h.1
+  | n + 1, m + 1, v, pv, hle, h => by
+    simp only [SimVal] at h ⊢
+    exact And.intro h.1 fun j hj => h.2 j (Nat.le_trans hj (by omega))
+
+theorem SimVal.isHeadVal : forall {n : Nat} {v : TagSBCI} {pv : STerm},
+    SimVal n v pv -> IsHeadVal v
+  | 0, _, _, h => by simp only [SimVal] at h; exact h.1
+  | _ + 1, _, _, h => by simp only [SimVal] at h; exact h.1.1
+
+theorem SimVal.emittedTagH : forall {n : Nat} {v : TagSBCI} {pv : STerm},
+    SimVal n v pv -> IsEmittedTagH v -> EmitsHaltAllContexts (val pv)
+  | 0, _, _, h => by simp only [SimVal] at h; exact h.2
+  | _ + 1, _, _, h => by simp only [SimVal] at h; exact h.1.2
+
+theorem SimExpr.of_val {n : Nat} {v : TagSBCI} {pv : STerm} (hv : SimVal n v pv) :
+    SimExpr n v (val pv) := by
+  simp only [SimExpr]
+  exact fun _ _ _ _ hk => hk v pv ⟨0, rfl, fun _ _ hi => by omega⟩ hv
+
+theorem tagStep_appL_of_not_headVal : forall {f f' : TagSBCI} (a : TagSBCI),
+    ¬IsHeadVal f -> tagStep f = some f' -> tagStep (.app f a) = some (.app f' a)
+  | .app .I x, f', a, _, hs => by
+    simp only [tagStep, Option.some.injEq] at hs
+    subst hs; rfl
+  | .app (.app (.app f3 b3) a2) a1, f', a, _, hs => by
+    have hnr : IsNonRedexApp (.app (.app (.app f3 b3) a2) a1) := by
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> first | (intro g e; cases e) | (intro e; cases e)
+    rw [tagStep_app_of_isNonRedexApp hnr, hs]
+  | .app (.app .TAGH b) a1, f', a, _, hs => by
+    have hnr : IsNonRedexApp (.app (.app .TAGH b) a1) := by
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> first | (intro g e; cases e) | (intro e; cases e)
+    rw [tagStep_app_of_isNonRedexApp hnr, hs]
+  | .app (.app .I b) a1, f', a, _, hs => by
+    have hnr : IsNonRedexApp (.app (.app .I b) a1) := by
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> first | (intro g e; cases e) | (intro e; cases e)
+    rw [tagStep_app_of_isNonRedexApp hnr, hs]
+  | .app (.app .EMIT0 b) a1, f', a, _, hs => by
+    have hnr : IsNonRedexApp (.app (.app .EMIT0 b) a1) := by
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> first | (intro g e; cases e) | (intro e; cases e)
+    rw [tagStep_app_of_isNonRedexApp hnr, hs]
+  | .app (.app .EMIT1 b) a1, f', a, _, hs => by
+    have hnr : IsNonRedexApp (.app (.app .EMIT1 b) a1) := by
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> first | (intro g e; cases e) | (intro e; cases e)
+    rw [tagStep_app_of_isNonRedexApp hnr, hs]
+  | .app (.app (.var n) b) a1, f', a, _, hs => by
+    have hnr : IsNonRedexApp (.app (.app (.var n) b) a1) := by
+      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> first | (intro g e; cases e) | (intro e; cases e)
+    rw [tagStep_app_of_isNonRedexApp hnr, hs]
+  | .S, _, _, hnv, _ | .I, _, _, hnv, _ | .B, _, _, hnv, _ | .C, _, _, hnv, _
+  | .TAG0, _, _, hnv, _ | .TAG1, _, _, hnv, _ | .TAGH, _, _, hnv, _
+  | .EMIT0, _, _, hnv, _ | .EMIT1, _, _, hnv, _ | .var _, _, _, hnv, _
+  | .app .B _, _, _, hnv, _ | .app (.app .B _) _, _, _, hnv, _
+  | .app .C _, _, _, hnv, _ | .app (.app .C _) _, _, _, hnv, _
+  | .app .S _, _, _, hnv, _ | .app (.app .S _) _, _, _, hnv, _
+  | .app .TAG0 _, _, _, hnv, _ | .app (.app .TAG0 _) _, _, _, hnv, _
+  | .app .TAG1 _, _, _, hnv, _ | .app (.app .TAG1 _) _, _, _, hnv, _
+  | .app .EMIT0 _, _, _, hnv, _ | .app .EMIT1 _, _, _, hnv, _ | .app (.var _) _, _, _, hnv, _
+  | .app .TAGH _, _, _, hnv, _ => False.elim (hnv rfl)
+
+theorem tagIter_add {m1 m2 : Nat} {t1 t2 t3 : TagSBCI}
+    (h1 : tagIter m1 t1 = some t2) (h2 : tagIter m2 t2 = some t3) :
+    tagIter (m1 + m2) t1 = some t3 := by
+  induction m1 generalizing t1 with
+  | zero =>
+    simp only [tagIter, Option.some.injEq] at h1
+    subst h1; rw [Nat.zero_add]; exact h2
+  | succ m1 ih =>
+    simp only [tagIter] at h1 ⊢
+    cases hs : tagStep t1 with
+    | none => rw [hs] at h1; cases h1
+    | some u =>
+      rw [hs, Option.some_bind] at h1
+      have hadd : m1 + 1 + m2 = (m1 + m2) + 1 := by omega
+      rw [hadd]
+      simp only [tagIter, hs, Option.some_bind]
+      exact ih h1
+
+theorem tagIter_prefix_eq : forall (i m : Nat) {t u w : TagSBCI},
+    i <= m -> tagIter m t = some w -> tagIter i t = some u -> tagIter (m - i) u = some w
+  | 0, m, t, u, w, _, hm, hi => by
+    simp only [tagIter, Option.some.injEq] at hi
+    subst hi; simpa using hm
+  | i + 1, 0, _, _, _, hle, _, _ => by omega
+  | i + 1, m + 1, t, u, w, hle, hm, hi => by
+    simp only [tagIter] at hm hi
+    cases hs : tagStep t with
+    | none => rw [hs] at hm; cases hm
+    | some t' =>
+      rw [hs, Option.some_bind] at hm hi
+      have hsub : (m + 1) - (i + 1) = m - i := by omega
+      rw [hsub]
+      exact tagIter_prefix_eq i m (by omega) hm hi
+
+theorem tagIter_appL_of_first : forall (m : Nat) {f vf : TagSBCI} (a : TagSBCI),
+    FirstHeadValAt m f vf -> tagIter m (.app f a) = some (.app vf a)
+  | 0, f, vf, _, ⟨h0, _⟩ => by
+    simp only [tagIter, Option.some.injEq] at h0
+    subst h0; rfl
+  | m + 1, f, vf, a, ⟨hm, hmin⟩ => by
+    have hnv : ¬IsHeadVal f := hmin 0 f (Nat.zero_lt_succ m) rfl
+    simp only [tagIter] at hm ⊢
+    cases hs : tagStep f with
+    | none => rw [hs] at hm; cases hm
+    | some f' =>
+      rw [hs, Option.some_bind] at hm
+      rw [tagStep_appL_of_not_headVal a hnv hs, Option.some_bind]
+      refine tagIter_appL_of_first m a ⟨hm, fun i u hi hu => ?_⟩
+      exact hmin (i + 1) u (Nat.succ_lt_succ hi) (by simp only [tagIter, hs, Option.some_bind]; exact hu)
+
+theorem tagIter_isSome_of_le : forall (i m : Nat) {t w : TagSBCI},
+    i <= m -> tagIter m t = some w -> (tagIter i t).isSome = true
+  | 0, _, _, _, _, _ => rfl
+  | _ + 1, 0, _, _, hle, _ => by omega
+  | i + 1, m + 1, t, w, hle, hm => by
+    simp only [tagIter] at hm ⊢
+    cases hs : tagStep t with
+    | none => rw [hs] at hm; cases hm
+    | some t' =>
+      rw [hs] at hm; simp only [Option.some_bind] at hm ⊢
+      exact tagIter_isSome_of_le i m (by omega) hm
+
+theorem firstHeadValAt_app_trans {m1 m2 : Nat} {f vf a w : TagSBCI}
+    (hf : FirstHeadValAt m1 f vf) (ha : FirstHeadValAt m2 (.app vf a) w) :
+    FirstHeadValAt (m1 + m2) (.app f a) w := by
+  refine ⟨tagIter_add (tagIter_appL_of_first m1 a hf) ha.1, fun i u hi hu => ?_⟩
+  by_cases hilt : i < m1
+  case pos =>
+    cases hfi : tagIter i f with
+    | none =>
+      have hsome := tagIter_isSome_of_le i m1 (by omega) hf.1
+      rw [hfi] at hsome; simp at hsome
+    | some fi =>
+      have hsub : FirstHeadValAt i f fi := ⟨hfi, fun j uj hj huj => hf.2 j uj (Nat.lt_trans hj hilt) huj⟩
+      have happi := tagIter_appL_of_first i a hsub
+      rw [happi, Option.some.injEq] at hu
+      subst hu
+      have hnv : ¬IsHeadVal fi := hf.2 i fi hilt hfi
+      intro hv
+      have : IsHeadVal fi := by
+        cases fi with
+        | B | C | S | TAG0 | TAG1 | EMIT0 | EMIT1 | var _ | TAGH => trivial
+        | app g b =>
+          cases g with
+          | B | C | S | TAG0 | TAG1 => trivial
+          | _ => simp [IsHeadVal, isHeadValBool] at hv
+        | _ => simp [IsHeadVal, isHeadValBool] at hv
+      exact hnv this
+  case neg =>
+    have hge : m1 <= i := by omega
+    have hrem := tagIter_prefix_eq m1 i hge hu (tagIter_appL_of_first m1 a hf)
+    exact ha.2 (i - m1) u (by omega) hrem
+
+theorem SimExpr.app {n : Nat} {f a : TagSBCI} {tf ta : STerm}
+    (hf : SimExpr (n + 1) f tf) (ha : SimExpr n a ta) :
+    SimExpr n (.app f a) (tf @~ ta) := by
+  simp only [SimExpr] at hf ⊢
+  intro k d extra hk_cont hk
+  let k1 := S @@ (S @@ kApply ta) @@ SINK @@ k
+  have h3 := appV_app_applySpine_three_steps tf ta k (d :: extra)
+  refine emitsHalt_of_stepStar h3 ?_
+  refine hf k1 (k @@ k1) ((S @@ S @@ S @@ k) :: d :: extra) (isCPSCont_app ta k) ?_
+  intro vf pf ⟨m1, hm1⟩ hvf
+  simp only [SimVal] at hvf
+  refine hvf.2 n (Nat.le_refl n) a ta ha k d extra hk_cont ?_
+  intro w pw ⟨m2, hm2⟩ hw
+  exact hk w pw ⟨m1 + m2, firstHeadValAt_app_trans hm1 hm2⟩ hw
+
+theorem emitsHalt_appV_three_steps (f2 a k d : STerm) (extra : List STerm)
+    (hf2_ne : f2 ≠ S @@ (S @@ SINK))
+    (h2 : EmitsHalt (applySpine ((f2 @~ a) @@ k @@ d) extra)) :
+    let k1 := S @@ (S @@ kApply a) @@ SINK @@ k
+    EmitsHalt (applySpine (f2 @@ k1) ((k @@ k1) :: (S @@ S @@ S @@ k) :: d :: extra)) := by
+  intro k1
+  let d1 := k @@ k1
+  let extra1 := (S @@ S @@ S @@ k) :: d :: extra
+  have s1 : LOStep (applySpine ((f2 @~ a) @@ k) (d :: extra)) =
+      some (applySpine (S @@ (S @@ f2) @@ (S @@ (S @@ kApply a) @@ SINK) @@ k @@ (S @@ S @@ S @@ k)) (d :: extra)) :=
+    loStep_applySpine_some (d :: extra) rfl rfl
+  have s2 : LOStep (applySpine (S @@ (S @@ f2) @@ (S @@ (S @@ kApply a) @@ SINK) @@ k @@ (S @@ S @@ S @@ k)) (d :: extra)) =
+      some (applySpine (S @@ f2 @@ k @@ k1 @@ (S @@ S @@ S @@ k)) (d :: extra)) :=
+    loStep_applySpine_some (d :: extra) rfl rfl
+  have s3 : LOStep (applySpine (S @@ f2 @@ k @@ k1 @@ (S @@ S @@ S @@ k)) (d :: extra)) =
+      some (applySpine (f2 @@ k1 @@ d1) extra1) :=
+    loStep_applySpine_some (d :: extra) rfl rfl
+  have hs0_safe : isSafeSSpine ((f2 @~ a) @@ k) = true := by
+    simp only [appV, isSafeSSpine]
+    exact decide_eq_true (And.intro (by intro e; cases e) (by intro e; cases e))
+  have hs1_safe : isSafeSSpine (S @@ (S @@ f2) @@ (S @@ (S @@ kApply a) @@ SINK) @@ k) = true := by
+    simp only [isSafeSSpine]
+    exact decide_eq_true (And.intro (by intro e; cases e) (by intro e; cases e))
+  have h2_1 := emitsHalt_advance_loStep s1 (rawTagObs_ne_HALT_of_isSafeSSpine (isSafeSSpine_applySpine _ (d :: extra) hs0_safe)) h2
+  have h2_2 := emitsHalt_advance_loStep s2 (rawTagObs_ne_HALT_of_isSafeSSpine (isSafeSSpine_applySpine _ (d :: extra) hs1_safe)) h2_1
+  by_cases hs3 : isSafeSSpine (S @@ f2 @@ k @@ k1) = true
+  case pos =>
+    exact emitsHalt_advance_loStep s3 (rawTagObs_ne_HALT_of_isSafeSSpine (isSafeSSpine_applySpine _ (d :: extra) hs3)) h2_2
+  case neg =>
+    simp only [isSafeSSpine, decide_eq_true_iff, not_and, Classical.not_not] at hs3
+    by_cases hf2 : f2 = TAGH
+    case pos =>
+      subst hf2
+      refine Exists.intro (applySpine (TAGH @@ k1 @@ d1) extra1) (And.intro (StepStar.refl _) ?_)
+      have hp0 : hasPrefix (TAGH @@ k1 @@ d1) TAGH = true := by
+        simp only [hasPrefix, TAGH]; simp [hasPrefix, TAGH]
+      exact rawTagObs_HALT_of_hasPrefix_TAGH (hasPrefix_TAGH_applySpine _ extra1 hp0)
+    case neg =>
+      have hk : k = S @@ SINK := hs3 hf2
+      subst hk
+      have hnot3 : rawTagObs (applySpine (S @@ f2 @@ (S @@ SINK) @@ k1 @@ (S @@ S @@ S @@ (S @@ SINK))) (d :: extra)) ≠ TagObs.HALT := by
+        have h3_ne : forall (u : STerm), hasAtLeastThreeSpineArgs u = true -> u ≠ TAGH ∧ u ≠ S @@ TAGH := by
+          intro u h3
+          cases u with
+          | S => simp [hasAtLeastThreeSpineArgs] at h3
+          | app f1 a1 =>
+            cases f1 with
+            | S => simp [hasAtLeastThreeSpineArgs] at h3
+            | app f2' a2 =>
+              cases f2' with
+              | S => simp [hasAtLeastThreeSpineArgs] at h3
+              | app f3 a3 => exact And.intro (fun e => by cases e) (fun e => by cases e)
+        have hstep_app : forall (xs : List STerm) (hd : STerm),
+            hasAtLeastThreeSpineArgs hd = true ->
+            hasPrefix hd TAGH = false ->
+            hasPrefix hd (S @@ TAGH) = false ->
+            hasPrefix (applySpine hd xs) TAGH = false ∧ hasPrefix (applySpine hd xs) (S @@ TAGH) = false := by
+          intro xs
+          induction xs with
+          | nil => intro _ _ hb1 hb2; exact And.intro hb1 hb2
+          | cons y ys ih =>
+            intro hd h3 hb1 hb2
+            have h3y := hasThree_app h3 y
+            have hne := h3_ne (hd @@ y) h3y
+            apply ih (hd @@ y) h3y
+            · rw [hasPrefix.eq_def]; dsimp only; rw [hb1, Bool.or_false]; exact decide_eq_false hne.1
+            · rw [hasPrefix.eq_def]; dsimp only; rw [hb2, Bool.or_false]; exact decide_eq_false hne.2
+        have hb1 : hasPrefix (S @@ f2 @@ (S @@ SINK) @@ k1) TAGH = false := by
+          have e0 : decide (S = TAGH) = false := by decide
+          have e1 : decide (S @@ f2 = TAGH) = false := decide_eq_false (by intro e; cases e)
+          have e2 : decide (S @@ f2 @@ (S @@ SINK) = TAGH) = false := decide_eq_false (by intro e; injection e with h1' _; injection h1' with _ h2'; exact hf2_ne h2')
+          have e3 : decide (S @@ f2 @@ (S @@ SINK) @@ k1 = TAGH) = false := decide_eq_false (by intro e; cases e)
+          simp only [hasPrefix, e0, e1, e2, e3, Bool.false_or]
+        have hb2 : hasPrefix (S @@ f2 @@ (S @@ SINK) @@ k1) (S @@ TAGH) = false := by
+          have e0 : decide (S = S @@ TAGH) = false := by decide
+          have e1 : decide (S @@ f2 = S @@ TAGH) = false := decide_eq_false (by intro e; injection e with _ h'; exact hf2 h')
+          have e2 : decide (S @@ f2 @@ (S @@ SINK) = S @@ TAGH) = false := decide_eq_false (by intro e; cases e)
+          have e3 : decide (S @@ f2 @@ (S @@ SINK) @@ k1 = S @@ TAGH) = false := decide_eq_false (by intro e; cases e)
+          simp only [hasPrefix, e0, e1, e2, e3, Bool.false_or]
+        let hd0 := S @@ f2 @@ (S @@ SINK) @@ k1
+        let xs0 := (S @@ S @@ S @@ (S @@ SINK)) :: d :: extra
+        have hp := hstep_app xs0 hd0 rfl hb1 hb2
+        have hp1 : hasPrefix (applySpine hd0 xs0) TAGH = false := hp.1
+        have hp2 : hasPrefix (applySpine hd0 xs0) (S @@ TAGH) = false := hp.2
+        change rawTagObs (applySpine hd0 xs0) ≠ TagObs.HALT
+        by_cases b1 : hasPrefix (applySpine hd0 xs0) TAG1 = true <;>
+          by_cases b0 : hasPrefix (applySpine hd0 xs0) TAG0 = true <;>
+          simp [rawTagObs, hp1, hp2, b1, b0]
+      exact emitsHalt_advance_loStep s3 hnot3 h2_2
+
+def emittedTagHSpine : TagSBCI -> Option TagSBCI
+  | .app .EMIT0 rest => some rest
+  | .app .EMIT1 rest => some rest
+  | .app .TAGH _ => some .TAGH
+  | .app (.app f a) _ => emittedTagHSpine (.app f a)
+  | _ => none
+
+theorem emittedTagHSpine_applyList : forall (more : List TagSBCI) (h : TagSBCI),
+    emittedTagHSpine h ≠ none -> emittedTagHSpine (applyList h more) = emittedTagHSpine h
+  | List.nil, _, _ => rfl
+  | m :: ms, h, hh => by
+    have hstep : emittedTagHSpine (.app h m) = emittedTagHSpine h := by
+      cases h with
+      | app f a => rfl
+      | _ => simp [emittedTagHSpine] at hh
+    rw [applyList, emittedTagHSpine_applyList ms (.app h m) (by rw [hstep]; exact hh), hstep]
+
+theorem emittedTagHSpine_of_hasTagHLeft : forall (f a : TagSBCI),
+    hasTagHLeft f = true -> emittedTagHSpine (.app f a) = some .TAGH
+  | .TAGH, _, _ => rfl
+  | .app f1 a1, a, hf => by
+    simp only [hasTagHLeft] at hf
+    exact emittedTagHSpine_of_hasTagHLeft f1 a1 hf
+  | .S, _, hf => by simp [hasTagHLeft] at hf
+  | .I, _, hf => by simp [hasTagHLeft] at hf
+  | .B, _, hf => by simp [hasTagHLeft] at hf
+  | .C, _, hf => by simp [hasTagHLeft] at hf
+  | .TAG0, _, hf => by simp [hasTagHLeft] at hf
+  | .TAG1, _, hf => by simp [hasTagHLeft] at hf
+  | .EMIT0, _, hf => by simp [hasTagHLeft] at hf
+  | .EMIT1, _, hf => by simp [hasTagHLeft] at hf
+  | .var _, _, hf => by simp [hasTagHLeft] at hf
+
+theorem isEmittedTagH_spec {u : TagSBCI} (h : IsEmittedTagH u) :
+    match emittedTagHSpine u with
+    | some r => r = .TAGH ∨ IsEmittedTagH r
+    | none => False := by
+  induction h with
+  | @tagHApp f a hf =>
+    rw [emittedTagHSpine_of_hasTagHLeft f a hf]
+    exact Or.inl rfl
+  | @emit0 rest more hrest _ =>
+    have h0 : emittedTagHSpine (.app .EMIT0 rest) = some rest := rfl
+    rw [emittedTagHSpine_applyList more (.app .EMIT0 rest) (by rw [h0]; simp), h0]
+    exact Or.inr hrest
+  | @emit1 rest more hrest _ =>
+    have h1 : emittedTagHSpine (.app .EMIT1 rest) = some rest := rfl
+    rw [emittedTagHSpine_applyList more (.app .EMIT1 rest) (by rw [h1]; simp), h1]
+    exact Or.inr hrest
+
+theorem IsEmittedTagH.not_atom {t : TagSBCI}
+    (hnot : forall f a, t ≠ .app f a) (h : IsEmittedTagH t) : False := by
+  have hs := isEmittedTagH_spec h
+  cases t with
+  | app f a => exact hnot f a rfl
+  | _ => simp [emittedTagHSpine] at hs
+
+theorem SimVal.mk_zero {v : TagSBCI} {pv : STerm}
+    (hnf : IsHeadVal v)
+    (hhalt : IsEmittedTagH v -> EmitsHaltAllContexts (val pv)) :
+    SimVal 0 v pv := by
+  simp only [SimVal]
+  exact ⟨hnf, hhalt⟩
+
+theorem SimVal.mk_succ {n : Nat} {v : TagSBCI} {pv : STerm}
+    (hnf : IsHeadVal v)
+    (hhalt : IsEmittedTagH v -> EmitsHaltAllContexts (val pv))
+    (happ : forall (j : Nat), j <= n -> forall (a : TagSBCI) (ta : STerm),
+      SimExpr j a ta ->
+      forall (k d : STerm) (extra : List STerm),
+        IsCPSCont k ->
+        (forall (w : TagSBCI) (pw : STerm),
+          (exists m, FirstHeadValAt m (.app v a) w) ->
+          SimVal j w pw ->
+          EmitsHalt (applySpine (val pw @@ k @@ d) extra)) ->
+        let k1 := S @@ (S @@ kApply ta) @@ SINK @@ k
+        EmitsHalt (applySpine (val pv @@ k1) ((k @@ k1) :: (S @@ S @@ S @@ k) :: d :: extra))) :
+    SimVal (n + 1) v pv := by
+  simp only [SimVal]
+  exact ⟨⟨hnf, hhalt⟩, happ⟩
+
+theorem SimVal.of_all {v : TagSBCI} {pv : STerm}
+    (hnf : IsHeadVal v)
+    (hhalt : IsEmittedTagH v -> EmitsHaltAllContexts (val pv))
+    (happ : forall (n : Nat) (j : Nat), j <= n -> forall (a : TagSBCI) (ta : STerm),
+      SimExpr j a ta ->
+      forall (k d : STerm) (extra : List STerm),
+        IsCPSCont k ->
+        (forall (w : TagSBCI) (pw : STerm),
+          (exists m, FirstHeadValAt m (.app v a) w) ->
+          SimVal j w pw ->
+          EmitsHalt (applySpine (val pw @@ k @@ d) extra)) ->
+        let k1 := S @@ (S @@ kApply ta) @@ SINK @@ k
+        EmitsHalt (applySpine (val pv @@ k1) ((k @@ k1) :: (S @@ S @@ S @@ k) :: d :: extra))) :
+    forall n, SimVal n v pv
+  | 0 => SimVal.mk_zero hnf hhalt
+  | n + 1 => SimVal.mk_succ hnf hhalt (happ n)
+
+theorem simVal_TAGH : forall n, SimVal n .TAGH (unwrapVal emitHaltV) :=
+  SimVal.of_all rfl
+    (fun h => False.elim (IsEmittedTagH.not_atom (fun _ _ e => by cases e) h))
+    (fun _ _ _ _ ta _ k d extra _ _ =>
+      emitsHalt_appV_three_steps emitHaltV ta k d extra (by decide) (emitsHaltAllContexts_tagh_app ta k d extra))
 
 end SCombinator.LambdaI

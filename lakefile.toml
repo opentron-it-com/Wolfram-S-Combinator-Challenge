@@ -19,6 +19,6 @@ roots = [
   "SCombinator.CTSSim",
   "SCombinator.Simulation",
   "SCombinator.LowerSim",
-  "SCombinator.Audit"
+  "SCombinator.FinalHalting", "SCombinator.Audit"
 ]
 leanOptions = { warningAsError = true }
